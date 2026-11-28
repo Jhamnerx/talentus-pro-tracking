@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa · Fondo de login</title>
+<!-- Mismos estilos que el login real: tema legacy (grid Bootstrap) + auth.css de la UI v2 -->
+<link rel="stylesheet" href="../../public/assets/css/light-blue.css">
+<link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+<link rel="stylesheet" href="../../public/assets/ui/v2/css/auth.css">
+<style>
+  body.sign-in-layout { background-image: url(login-bg-mapa.svg); }
+  .pv-bar{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10;display:flex;gap:6px;
+    background:rgba(6,11,52,.78);backdrop-filter:blur(8px);padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.15);
+    font:600 12px Inter,sans-serif}
+  .pv-bar button{border:0;border-radius:8px;padding:7px 12px;background:transparent;color:#c2d3f6;cursor:pointer}
+  .pv-bar button.on{background:#2e63d9;color:#fff!important}
+  .pv-bar span{color:#8faef1;padding:7px 4px 0 8px}
+</style>
+</head>
+<body class="sign-in-layout">
+<div class="pv-bar" id="pv">
+  <span>Fondo:</span>
+  <button data-bg="login-bg-mapa.svg" class="on">A · Mapa nocturno</button>
+  <button data-bg="login-bg-topografico.svg">B · Topográfico</button>
+  <button data-bg="login-bg-senal.svg">C · Señal y telemetría</button>
+  <button data-bg="">Actual (sin fondo)</button>
+</div>
+
+<div class="center-vertical">
+  <div class="container">
+    <div class="col-xs-12 col-sm-8 col-sm-offset-2 col-md-6 col-md-offset-3 col-lg-4 col-lg-offset-4">
+      <h1 class="sign-in-text text-center" style="color:#fff">Bienvenido</h1>
+      <div class="panel">
+        <div class="panel-background"></div>
+        <div class="panel-body">
+          <a href="#"><img class="img-responsive center-block" src="logo.png" alt="Logo"></a>
+          <hr>
+          <form onsubmit="return false">
+            <div class="form-group"><input class="form-control" placeholder="Correo electrónico"></div>
+            <div class="form-group"><input class="form-control" type="password" placeholder="Contraseña"></div>
+            <div class="checkbox"><input type="checkbox" id="rm"><label for="rm">Recordarme</label></div>
+            <div class="form-group" style="margin-top:14px"><button class="btn btn-primary btn-block">Iniciar sesión</button></div>
+            <button class="btn btn-default btn-block">¿Olvidaste tu contraseña?</button>
+          </form>
+        </div>
+      </div>
+      <p class="sign-in-text text-center" style="color:#fff">Talentus Technology · Plataforma de rastreo</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.getElementById('pv').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#pv button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.body.style.backgroundImage = b.dataset.bg ? 'url(' + b.dataset.bg + ')' : 'none';
+  });
+  var q = new URLSearchParams(location.search).get('bg');
+  if (q) { var t = document.querySelector('#pv button[data-bg="login-bg-' + q + '.svg"]'); if (t) t.click(); }
+</script>
+</body>
+</html>

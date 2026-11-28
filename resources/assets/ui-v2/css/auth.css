@@ -1,11 +1,17 @@
 /* =====================================================
-   TalentusPro · Página de autenticación (login) moderna
+   TalentusPro · Páginas de autenticación
    -----------------------------------------------------
-   Sobrescribe el _sign-in.scss legacy SIN tocar el marcado
-   ni el white-label: el fondo, el logo, los colores de panel
-   y los textos siguen viniendo de Appearance (inline styles
-   del layout ganan sobre estos defaults cuando existen).
-   Paleta = tokens de la v2 (navy #0e2157 · azul #2e63d9).
+   Aplica a TODO lo que extiende Frontend.Layouts.frontend:
+   login, recordar/restablecer contraseña, registro, registro
+   personalizado, 2FA, verificación y cuenta deshabilitada.
+
+   Solo CSS: no toca el marcado ni los hooks. El white-label
+   sigue mandando: fondo, logo, color/transparencia del panel
+   y color de los textos vienen de Appearance como estilos en
+   línea del layout, que se cargan DESPUÉS de este archivo y
+   ganan con la misma especificidad.
+   Paleta = tokens de la v2 (navy #0e2157 · azul #2e63d9 ·
+   acento #1b99bd).
    ===================================================== */
 
 body.sign-in-layout {
@@ -16,132 +22,231 @@ body.sign-in-layout {
     Roboto,
     Arial,
     sans-serif;
+  min-height: 100vh;
+  background-color: #060b34;
   background-size: cover;
   background-position: center;
   background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Velo sutil para que la tarjeta y los textos respiren sobre la foto */
+/* Velo: oscurece un poco el centro para que la tarjeta y los textos
+   se lean igual sobre el fondo de la marca o sobre la foto de un gerente. */
 body.sign-in-layout::before {
   content: "";
   position: fixed;
   inset: 0;
-  background: linear-gradient(
-    115deg,
-    rgba(6, 11, 52, 0.55) 0%,
-    rgba(6, 11, 52, 0.18) 45%,
-    rgba(6, 11, 52, 0) 70%
+  background: radial-gradient(
+    ellipse 60% 70% at 50% 50%,
+    rgba(6, 11, 52, 0.38) 0%,
+    rgba(6, 11, 52, 0.16) 60%,
+    rgba(6, 11, 52, 0.08) 100%
   );
   pointer-events: none;
   z-index: 0;
 }
+
+/* El legacy centra con position:absolute + translateY(-50%): en formularios
+   largos (registro) o pantallas bajas cortaba la parte de arriba. */
 body.sign-in-layout .center-vertical {
   position: relative;
+  top: auto;
+  transform: none;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: 100vh;
+  padding: 40px 0;
+}
+body.sign-in-layout .center-vertical > .container {
+  width: 100%;
+}
+/* Ancho de la tarjeta: fijo y legible, en vez de depender de col-lg-4. */
+body.sign-in-layout .center-vertical > .container > [class*="col-"] {
+  float: none;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0;
 }
 
-/* --- Título de bienvenida (welcome_text del white-label) --- */
+/* --- Título (welcome_text o el título de cada pantalla) --- */
 body.sign-in-layout .sign-in-text {
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 18px rgba(6, 11, 52, 0.55);
+  color: #fff;
+  text-shadow: 0 2px 16px rgba(6, 11, 52, 0.6);
   line-height: 1.25;
 }
 body.sign-in-layout h1.sign-in-text {
-  font-size: 26px;
-  margin-bottom: 18px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 18px;
 }
 
-/* --- Tarjeta glass --- */
+/* --- Tarjeta --- */
 body.sign-in-layout .panel {
   position: relative;
+  margin-bottom: 0;
   border: 0;
-  border-radius: 22px;
+  border-radius: 20px;
+  background: none;
   box-shadow:
-    0 24px 70px rgba(6, 11, 52, 0.5),
-    0 2px 8px rgba(6, 11, 52, 0.25);
+    0 30px 80px rgba(2, 6, 30, 0.55),
+    0 2px 6px rgba(2, 6, 30, 0.25);
   overflow: hidden;
-  animation: tp-auth-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tp-auth-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-/* Capa de fondo: default glass blanco; el color/transparencia del
-   white-label (inline style) la sobreescribe si está configurado. */
+/* Franja de marca arriba (ruta navy → cian) */
+body.sign-in-layout .panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #1b43a3, #2e63d9 55%, #1b99bd);
+  z-index: 2;
+}
+/* Capa de fondo: blanco casi opaco por defecto; el color y la
+   transparencia del white-label (estilo en línea) la sobrescriben. */
 body.sign-in-layout .panel-background {
   position: absolute;
   inset: 0;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.92);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  width: auto;
+  height: auto;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.97);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
 }
 body.sign-in-layout .panel-body {
   position: relative;
-  padding: 30px 30px 26px;
+  padding: 36px 36px 30px;
 }
-body.sign-in-layout .panel-body > a > img {
-  max-height: 88px;
-  margin-bottom: 4px;
+
+/* Logo */
+body.sign-in-layout .panel-body > a > img,
+body.sign-in-layout .panel-body > a > img.img-responsive.center-block {
+  width: auto;
+  max-width: 230px;
+  max-height: 72px;
+  margin: 0 auto;
 }
+
+/* Separadores */
 body.sign-in-layout .panel-body hr {
   border: 0;
   height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(14, 33, 87, 0.18),
-    transparent
-  );
-  margin: 16px 0 18px;
+  background: #e8ecf3;
+  margin: 24px 0;
+}
+body.sign-in-layout .panel-body .form hr {
+  margin: 20px 0 10px;
 }
 
 @keyframes tp-auth-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
-/* --- Inputs --- */
-body.sign-in-layout .form-control {
-  height: 46px;
-  padding: 10px 14px;
+/* --- Campos --- */
+body.sign-in-layout .form-group {
+  margin-bottom: 14px;
+}
+body.sign-in-layout .form-control,
+body.sign-in-layout .form-control.input-lg {
+  height: 48px;
+  padding: 11px 14px;
   font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
   color: #0f172a;
-  background: #fff;
-  border: 1.5px solid #dbe2ec;
+  background-color: #f7f8fb;
+  border: 1px solid #dfe3eb;
   border-radius: 12px;
   box-shadow: none;
   transition:
     border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
 }
 body.sign-in-layout .form-control::placeholder {
-  color: #94a3b8;
+  color: #8b93a3;
+  font-weight: 400;
+}
+body.sign-in-layout .form-control:hover {
+  border-color: #c4cad6;
 }
 body.sign-in-layout .form-control:focus {
+  background-color: #fff;
   border-color: #2e63d9;
-  box-shadow: 0 0 0 4px rgba(46, 99, 217, 0.16);
+  box-shadow: 0 0 0 4px rgba(46, 99, 217, 0.14);
   outline: none;
 }
-body.sign-in-layout .form-group {
-  margin-bottom: 14px;
+
+/* Iconos a la izquierda: usuario/correo y candado */
+body.sign-in-layout input[name="identifier"],
+body.sign-in-layout input.form-control[type="email"],
+body.sign-in-layout input.form-control[type="password"],
+body.sign-in-layout input.form-control[name="password"] {
+  padding-left: 44px;
+  background-repeat: no-repeat;
+  background-position: 15px 50%;
+  background-size: 18px 18px;
 }
+body.sign-in-layout input[name="identifier"],
+body.sign-in-layout input.form-control[type="email"] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E");
+}
+body.sign-in-layout input.form-control[type="email"] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='m3 7 9 6 9-6'/%3E%3C/svg%3E");
+}
+body.sign-in-layout input.form-control[type="password"],
+body.sign-in-layout input.form-control[name="password"] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+}
+
+/* Mostrar/ocultar contraseña */
 body.sign-in-layout .input-icon-right {
   position: absolute;
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #94a3b8;
+  color: #8b93a3;
   cursor: pointer;
   display: inline-flex;
-  transition: color 0.15s;
+  padding: 4px;
+  border-radius: 8px;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
 }
 body.sign-in-layout .input-icon-right:hover {
   color: #2e63d9;
+  background-color: rgba(46, 99, 217, 0.08);
+}
+
+/* Errores de validación (error_for → .help-block.error) */
+body.sign-in-layout .help-block.error,
+body.sign-in-layout .has-error .help-block {
+  display: block;
+  margin: 6px 2px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #dc2626;
+}
+body.sign-in-layout .has-error .form-control {
+  border-color: #ef4444;
+  background-color: #fff;
+}
+body.sign-in-layout .has-error .form-control:focus {
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.14);
 }
 
 /* --- Recuérdame --- */
@@ -149,7 +254,7 @@ body.sign-in-layout .checkbox {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 2px 0 4px;
+  margin: 4px 0 6px;
 }
 body.sign-in-layout .checkbox input[type="checkbox"] {
   /* Bootstrap 3 lo posiciona absolute con margin negativo: neutralizar */
@@ -163,9 +268,10 @@ body.sign-in-layout .checkbox input[type="checkbox"] {
 body.sign-in-layout .checkbox label {
   margin: 0;
   padding-left: 0;
+  min-height: 0;
   font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: #475569;
   cursor: pointer;
 }
 
@@ -177,41 +283,62 @@ body.sign-in-layout .btn {
     filter 0.15s ease,
     transform 0.15s ease,
     box-shadow 0.15s ease,
-    background 0.15s ease;
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 body.sign-in-layout .btn-primary {
-  background: linear-gradient(135deg, #0e2157, #2e63d9);
-  border: 0;
-  padding: 13px 16px;
+  height: 48px;
+  margin-top: 6px;
+  padding: 0 16px;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  box-shadow: 0 6px 20px rgba(14, 33, 87, 0.4);
+  color: #fff;
+  background: linear-gradient(135deg, #122f71 0%, #2e63d9 100%);
+  border: 0;
+  box-shadow: 0 8px 22px rgba(27, 67, 163, 0.38);
 }
 body.sign-in-layout .btn-primary:hover,
 body.sign-in-layout .btn-primary:focus {
-  background: linear-gradient(135deg, #122f71, #3d72e8);
-  filter: brightness(1.04);
+  color: #fff;
+  background: linear-gradient(135deg, #1b43a3 0%, #3d72e8 100%);
   transform: translateY(-1px);
-  box-shadow: 0 10px 26px rgba(14, 33, 87, 0.45);
+  box-shadow: 0 12px 28px rgba(27, 67, 163, 0.45);
+}
+body.sign-in-layout .btn-primary:focus-visible {
+  outline: 0;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 6px rgba(46, 99, 217, 0.5);
 }
 body.sign-in-layout .btn-primary:active {
   transform: translateY(0);
 }
-/* Secundarios: "¿No puede acceder?" / registro */
+
+/* Secundarios ("¿No puede acceder?", registro, volver a ingresar):
+   enlaces discretos en vez de botones con borde, para que el único
+   botón fuerte sea el principal. */
 body.sign-in-layout .btn-default {
-  background: transparent;
-  border: 1.5px solid #dbe2ec;
-  color: #1b43a3;
-  padding: 11px 16px;
+  height: auto;
+  margin-top: 2px;
+  padding: 9px 12px;
   font-size: 13.5px;
-  margin-top: 8px;
+  font-weight: 600;
+  color: #1b43a3;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-shadow: none;
+  white-space: normal;
 }
 body.sign-in-layout .btn-default:hover,
 body.sign-in-layout .btn-default:focus {
-  background: rgba(46, 99, 217, 0.06);
-  border-color: #8faef1;
   color: #122f71;
+  background-color: #f2f5fd;
+}
+body.sign-in-layout .panel-body .form-group:last-child,
+body.sign-in-layout .panel-body .form > .form-group:last-of-type {
+  margin-bottom: 0;
 }
 
 /* --- Alertas de sesión --- */
@@ -222,12 +349,24 @@ body.sign-in-layout .alert {
   padding: 11px 14px;
 }
 body.sign-in-layout .alert-danger {
-  background: #fee2e2;
+  background: #fef2f2;
   color: #991b1b;
+  box-shadow: inset 3px 0 0 #ef4444;
 }
 body.sign-in-layout .alert-success {
-  background: #dcfce7;
+  background: #ecfdf5;
   color: #166534;
+  box-shadow: inset 3px 0 0 #10b981;
+}
+
+/* Inicio de sesión externo (Azure…) */
+body.sign-in-layout .panel-body h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 18px 0 12px;
 }
 
 /* --- Badges de apps (Google Play / App Store) --- */
@@ -235,7 +374,7 @@ body.sign-in-layout .app-links {
   display: flex;
   justify-content: center;
   gap: 10px;
-  margin-top: 18px;
+  margin: 20px 0 0;
 }
 body.sign-in-layout .app-links > div {
   float: none;
@@ -246,55 +385,82 @@ body.sign-in-layout .app-links > div {
 body.sign-in-layout .app-links a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background: rgba(8, 12, 40, 0.85);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  gap: 9px;
+  background: rgba(6, 11, 52, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 12px;
   color: #fff;
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.15;
   text-decoration: none;
   transition:
     transform 0.15s ease,
-    border-color 0.15s ease;
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 body.sign-in-layout .app-links a:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(6, 11, 52, 0.85);
 }
 body.sign-in-layout .app-links a small {
   letter-spacing: 0.06em;
-  opacity: 0.75;
+  opacity: 0.7;
 }
 
 /* Texto inferior (bottom_text del white-label) */
 body.sign-in-layout p.sign-in-text {
+  max-width: 420px;
+  margin: 16px auto 0;
   font-size: 12.5px;
   font-weight: 500;
-  opacity: 0.9;
-  margin-top: 14px;
+  text-align: center;
+  opacity: 0.85;
 }
 
 /* --- Responsive --- */
 @media (max-width: 480px) {
+  body.sign-in-layout {
+    /* fixed + cover se ve mal en Safari iOS */
+    background-attachment: scroll;
+  }
+  body.sign-in-layout .center-vertical {
+    padding: 24px 0;
+  }
+  body.sign-in-layout .center-vertical > .container {
+    padding: 0 14px;
+  }
   body.sign-in-layout .panel-body {
-    padding: 22px 18px 20px;
+    padding: 28px 22px 22px;
   }
   body.sign-in-layout h1.sign-in-text {
-    font-size: 21px;
+    font-size: 20px;
+    margin-bottom: 16px;
+  }
+  body.sign-in-layout .panel-body > a > img {
+    max-width: 220px;
+    max-height: 60px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.sign-in-layout .panel {
+    animation: none;
+  }
+  body.sign-in-layout .btn-primary:hover,
+  body.sign-in-layout .app-links a:hover {
+    transform: none;
   }
 }
 
 /* ── Badges de tienda: un solo icono ─────────────────────────────────
-   El CSS de marca (public/assets/custom/js.js, inyectado en runtime) pinta
-   el logo de la tienda como `a::before` y oculta el `<img>`, porque el
-   marcado antiguo usaba una imagen. El badge actual trae su propio <svg>
-   inline, que esa regla no oculta: salían DOS iconos por botón.
-   Gana el <svg> del marcado, que es el que versionamos. Hace falta
-   especificidad + !important porque el estilo de marca se inyecta despues. */
+   El CSS de marca antiguo pintaba el logo de la tienda como `a::before`;
+   el badge actual trae su propio <svg> inline. Se deja la regla por si un
+   gerente con JS de marca propio todavía la tiene. */
 body.sign-in-layout .app-links a::before {
   content: none !important;
   display: none !important;
