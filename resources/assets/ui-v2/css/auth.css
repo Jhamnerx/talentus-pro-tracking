@@ -190,26 +190,61 @@ body.sign-in-layout .form-control:focus {
   outline: none;
 }
 
-/* Iconos a la izquierda: usuario/correo y candado */
-body.sign-in-layout input[name="identifier"],
-body.sign-in-layout input.form-control[type="email"],
-body.sign-in-layout input.form-control[type="password"],
-body.sign-in-layout input.form-control[name="password"] {
-  padding-left: 44px;
-  background-repeat: no-repeat;
-  background-position: 15px 50%;
-  background-size: 18px 18px;
+/* Iconos a la izquierda: usuario/correo y candado.
+   Van en un ::before del .form-group y NO como background-image del input:
+   Chrome pone `background-image: none !important` a los campos autocompletados
+   (:-internal-autofill-selected) y el icono desaparecía con el correo guardado.
+   z-index: por encima del .input-wrapper (position:relative) de la contraseña.
+   Sin :has() (navegadores viejos) simplemente no hay icono ni sangría. */
+body.sign-in-layout .form-group:has(input[name="identifier"]),
+body.sign-in-layout .form-group:has(input.form-control[type="email"]),
+body.sign-in-layout .form-group:has(input.form-control[type="password"]) {
+  position: relative;
 }
-body.sign-in-layout input[name="identifier"],
-body.sign-in-layout input.form-control[type="email"] {
+body.sign-in-layout .form-group:has(input[name="identifier"]) input[name="identifier"],
+body.sign-in-layout .form-group:has(input.form-control[type="email"]) input.form-control[type="email"],
+body.sign-in-layout .form-group:has(input.form-control[type="password"]) input.form-control[type="password"] {
+  padding-left: 44px;
+}
+body.sign-in-layout .form-group:has(input[name="identifier"])::before,
+body.sign-in-layout .form-group:has(input.form-control[type="email"])::before,
+body.sign-in-layout .form-group:has(input.form-control[type="password"])::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 15px; /* (48px de alto - 18px) / 2: fijo, para no moverse si sale un error debajo */
+  width: 18px;
+  height: 18px;
+  background: no-repeat center / 18px 18px;
+  pointer-events: none;
+  z-index: 3;
+}
+body.sign-in-layout .form-group:has(input[name="identifier"])::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E");
 }
-body.sign-in-layout input.form-control[type="email"] {
+body.sign-in-layout .form-group:has(input.form-control[type="email"])::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='m3 7 9 6 9-6'/%3E%3C/svg%3E");
 }
-body.sign-in-layout input.form-control[type="password"],
-body.sign-in-layout input.form-control[name="password"] {
+body.sign-in-layout .form-group:has(input.form-control[type="password"])::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+}
+
+/* Autocompletado de Chrome/Edge: mantener el fondo y el color del diseño
+   en vez del celeste del navegador (el truco es una sombra interior). */
+body.sign-in-layout .form-control:-webkit-autofill,
+body.sign-in-layout .form-control:-webkit-autofill:hover {
+  -webkit-box-shadow: 0 0 0 1000px #f7f8fb inset;
+  box-shadow: 0 0 0 1000px #f7f8fb inset;
+  -webkit-text-fill-color: #0f172a;
+  caret-color: #0f172a;
+}
+body.sign-in-layout .form-control:-webkit-autofill:focus {
+  -webkit-box-shadow:
+    0 0 0 1000px #fff inset,
+    0 0 0 4px rgba(46, 99, 217, 0.14);
+  box-shadow:
+    0 0 0 1000px #fff inset,
+    0 0 0 4px rgba(46, 99, 217, 0.14);
 }
 
 /* Mostrar/ocultar contraseña */
