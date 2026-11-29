@@ -11,7 +11,7 @@
 @section('workspace-class', 'tp-workspace--full')
 
 @section('workspace')
-    <div class="tp-events" id="tp-events" data-data-url="{{ route('ui.v2.api.events') }}"
+    <div class="tp-events" id="tp-events" data-tp-views data-data-url="{{ route('ui.v2.api.events') }}"
         data-can-remove="{{ Auth::user()->perm('events', 'remove') ? 1 : 0 }}"
         data-destroy-url="{{ url('/ui/v2/api/events') }}"
         data-map-url="{{ route('ui.v2.api.events.map') }}"
@@ -29,9 +29,12 @@
         {{-- Catálogo completo de tipos de evento (mismas etiquetas que el legacy) para el filtro --}}
         <script type="application/json" id="tp-events-types">@json($eventTypes ?? [])</script>
 
+        {{-- Solo en móvil (mobile.css): lista y mapa no caben juntos; se alternan --}}
+        @include('ui.v2.partials.mobile-view-switch')
+
         {{-- LIST PANEL --}}
-        <aside class="tp-events__list-panel">
-            <header class="tp-events__head">
+        <aside class="tp-events__list-panel" data-tp-view-pane="list">
+            <header class="tp-events__head" data-tp-mobile-filters>
                 <h3 class="tp-h6" style="margin:0;">{{ trans('front.driving_events') }}</h3>
                 <select class="tp-input" style="width:100%" id="tp-events-hours"
                         aria-label="{{ trans('ui.date_range') }}">
@@ -44,7 +47,7 @@
                 </select>
                 {{-- Rango absoluto (paridad EventModalHelper: date_from/date_to).
                      Si se rellena, tiene prioridad sobre la ventana relativa. --}}
-                <details class="tp-events__range">
+                <details class="tp-events__range" data-tp-filter-extra>
                     <summary class="tp-text-xs tp-text-muted">{{ trans('ui.date_range') }}</summary>
                     <div class="tp-row" style="gap:6px;margin-top:6px;">
                         <input type="date" class="tp-input tp-input--sm" id="tp-events-from"
@@ -55,11 +58,11 @@
                             title="{{ trans('ui.clear_range') }}" aria-label="{{ trans('ui.clear_range') }}">×</button>
                     </div>
                 </details>
-                <select class="tp-input" style="width:100%" id="tp-events-type"
+                <select class="tp-input" style="width:100%" id="tp-events-type" data-tp-filter-extra
                         aria-label="{{ trans('front.event') }} · {{ trans('front.type') }}">
                     <option value="">{{ trans('ui.all_types') }}</option>
                 </select>
-                <select class="tp-input" style="width:100%" id="tp-events-device"
+                <select class="tp-input" style="width:100%" id="tp-events-device" data-tp-filter-extra
                         aria-label="{{ trans('front.device') }}">
                     <option value="">{{ trans('ui.all_vehicles') }}</option>
                     @foreach ($devices ?? [] as $d)
@@ -74,6 +77,7 @@
                     <input aria-label="{{ trans('ui.search_event') }}" type="text" class="tp-input tp-input--with-icon" id="tp-events-search"
                         placeholder="{{ trans('ui.search_event') }}" autocomplete="off">
                 </div>
+                @include('ui.v2.partials.mobile-filters-toggle')
             </header>
 
             <div class="tp-events__list" id="tp-events-list" role="listbox" aria-label="{{ trans('ui.event_list') }}">
@@ -94,7 +98,7 @@
         </aside>
 
         {{-- MAP --}}
-        <main class="tp-events__map-area">
+        <main class="tp-events__map-area" data-tp-view-pane="map">
             <div id="tp-events-map" class="tp-events__map"></div>
             <div class="tp-events__hint" id="tp-events-hint">{{ trans('ui.pick_event_for_map') }}</div>
 

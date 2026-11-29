@@ -59,6 +59,14 @@
     geofence_overspeed: tpT('ui.geofence_overspeed'),
     zone_in: tpT('ui.zone_entry_alt'),
     zone_out: tpT('ui.zone_exit_alt'),
+    // Nombres reales de Alert::scopeCheckByPosition: sin ellos la tabla
+    // mostraba el código en inglés («fuel change», «geofence in»).
+    geofence_in: tpT('ui.zone_entry_alt'),
+    geofence_out: tpT('ui.zone_exit_alt'),
+    geofence_inout: tpT('ui.alert_type_geofence_inout'),
+    fuel_change: tpT('ui.alert_type_fuel_change'),
+    ignition: tpT('ui.alert_type_ignition'),
+    move_start_filtered: tpT('ui.movement_start'),
     idle_duration: tpT('ui.long_idle'),
     stop_duration: tpT('ui.alert_type_stop_duration'),
     operation_stop: tpT('ui.ops_alert_operation_stop'),
@@ -1063,6 +1071,30 @@
       if (c) setOn(c, paintOn);
     });
     document.addEventListener("mouseup", function () {
+      painting = false;
+    });
+
+    // Tactil: tocar una celda la alterna y arrastrar pinta las que se cruzan
+    // (mouseover no existe con el dedo; se busca la celda bajo el punto).
+    // touch-action:none en las celdas (alerts.css) evita que el arrastre
+    // haga scroll del modal en vez de pintar.
+    grid.addEventListener("touchstart", function (e) {
+      var c = e.target.closest(".tp-sched__cell");
+      if (!c) return;
+      e.preventDefault();
+      painting = true;
+      paintOn = !c.classList.contains("is-on");
+      setOn(c, paintOn);
+    }, { passive: false });
+    grid.addEventListener("touchmove", function (e) {
+      if (!painting || !e.touches.length) return;
+      e.preventDefault();
+      var t = e.touches[0];
+      var el = document.elementFromPoint(t.clientX, t.clientY);
+      var c = el && el.closest && el.closest(".tp-sched__cell");
+      if (c && grid.contains(c)) setOn(c, paintOn);
+    }, { passive: false });
+    grid.addEventListener("touchend", function () {
       painting = false;
     });
 

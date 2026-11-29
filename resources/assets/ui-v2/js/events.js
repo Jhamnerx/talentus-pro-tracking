@@ -719,7 +719,18 @@
   listEl.addEventListener("click", function (e) {
     var row = e.target.closest(".tp-events__row[data-id]");
     if (!row) return;
-    selectEvent(parseInt(row.getAttribute("data-id"), 10));
+    var id = parseInt(row.getAttribute("data-id"), 10);
+    // Movil: lista y mapa se alternan (mobile-view-switch). Primero se pasa
+    // al mapa y luego se centra: oculto, Leaflet mide 0x0 y no sabe centrar.
+    if (window.tpMobileView && tpMobileView.isMobile()) {
+      tpMobileView.show(root, "map");
+      setTimeout(function () {
+        if (state.map) state.map.invalidateSize({ pan: false });
+        selectEvent(id);
+      }, 80);
+      return;
+    }
+    selectEvent(id);
   });
   // Botón "Atender" dentro del popup del mapa (delegado: el popup se inyecta al DOM).
   document.addEventListener("click", function (e) {

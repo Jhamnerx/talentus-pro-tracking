@@ -159,7 +159,16 @@
   min-height: 0;
   height: 100%;
 }
+/* display:flex de arriba pisaba el atributo hidden: el campo de mensaje se
+   veia junto al placeholder antes de elegir conversacion. */
+.tp-chat__placeholder[hidden],
+.tp-chat__conv[hidden] {
+  display: none;
+}
 .tp-chat__conv-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: 0 0 auto;
   padding: 16px 20px;
   border-bottom: 1px solid var(--border-default);
@@ -254,7 +263,47 @@
   .tp-chat {
     grid-template-columns: 1fr;
   }
+  /* Movil: una columna cada vez. Sin conversacion abierta se ve la lista;
+     al abrir una (data-view="thread") se ve la conversacion con boton atras. */
   .tp-chat__list {
+    border-right: 0;
+  }
+  .tp-chat:not([data-view="thread"]) .tp-chat__thread,
+  .tp-chat[data-view="thread"] .tp-chat__list {
     display: none;
   }
+  .tp-chat__conv-head {
+    padding: 8px 12px 8px 4px;
+  }
+  /* Mas especifico que la regla base (va despues, fuera del @media) */
+  .tp-chat__conv-head .tp-chat__back {
+    display: inline-flex;
+  }
+  .tp-chat__composer {
+    padding: 10px 12px;
+  }
+  .tp-chat__msg {
+    max-width: 85%;
+  }
+}
+
+.tp-chat__back {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-primary);
+  cursor: pointer;
+}
+.tp-chat__back:hover {
+  background: var(--surface-sunken);
+}
+.tp-chat__back:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }

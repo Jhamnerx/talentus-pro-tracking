@@ -204,9 +204,11 @@
      pestaña cambia la altura y, centrado, el modal "saltaba" de sitio. */
   margin-top: 30px;
   max-height: calc(100vh - 60px);
+  max-height: calc(100dvh - 60px);
 }
 .tp-modal.tp-modal--device .tp-modal__inner {
   max-height: calc(100vh - 60px);
+  max-height: calc(100dvh - 60px);
 }
 /* Header como el legacy: icono de navegación + título más grande */
 .tp-modal--device .tp-modal__head {

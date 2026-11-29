@@ -851,6 +851,19 @@
   document.addEventListener("focusout", function (e) {
     if (helpFor && e.target === helpFor) hideHelp();
   });
+  // Tactil: no hay mouseover fiable; el toque abre/cierra la ayuda y tocar
+  // fuera la cierra.
+  document.addEventListener("click", function (e) {
+    if (!window.matchMedia("(hover: none)").matches) return;
+    var mark = e.target.closest && e.target.closest("[data-tp-help-text]");
+    if (mark) {
+      e.preventDefault();
+      if (helpFor === mark) hideHelp();
+      else showHelp(mark);
+    } else if (helpFor) {
+      hideHelp();
+    }
+  });
   document.addEventListener("scroll", hideHelp, true);
 })();
 

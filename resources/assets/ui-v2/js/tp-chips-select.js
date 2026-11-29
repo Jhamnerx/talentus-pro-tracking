@@ -65,7 +65,7 @@
 
     var panel = document.createElement("div");
     panel.className =
-      "tp-dd__panel fixed z-[5000] rounded-xl w-max max-w-[30rem] " +
+      "tp-dd__panel fixed z-[5000] rounded-xl w-max max-w-[min(30rem,calc(100vw_-_16px))] " +
       "border border-solid border-slate-200 bg-white shadow-xl shadow-slate-900/15 " +
       "p-1.5 max-h-64 overflow-y-auto overscroll-contain " +
       "dark:bg-slate-800 dark:border-slate-600 dark:shadow-black/40";

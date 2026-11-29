@@ -1634,6 +1634,11 @@
       centerOnSelectedNow(zoom);
     });
   }
+  // Mismo corte que live-ops.css: por debajo, lista y ficha van superpuestas.
+  function esMovilLive() {
+    return window.matchMedia("(max-width: 900px)").matches;
+  }
+
   function centerOnSelectedNow(zoom) {
     var d = state.selectedId != null ? state.index[state.selectedId] : null;
     if (!d || d.lat == null || d.lng == null || !state.map) return;
@@ -1641,15 +1646,23 @@
     state.map.invalidateSize({ pan: false });
     var ll = L.latLng(parseFloat(d.lat), parseFloat(d.lng));
     var derecha = 0;
+    var abajo = 0;
     var dw = document.getElementById("tp-live-drawer");
     if (dw && root.getAttribute("data-drawer-open") === "true") {
       var m = state.map.getContainer().getBoundingClientRect();
-      var r = dw.getBoundingClientRect();
-      if (r.width && r.left < m.right && r.right > m.left) derecha = Math.max(0, m.right - r.left);
+      if (esMovilLive()) {
+        // Hoja inferior (live-ops.css ≤900px). offsetTop no lleva el
+        // transform de la animacion de entrada: es donde QUEDARA la hoja.
+        var topHoja = root.getBoundingClientRect().top + dw.offsetTop;
+        abajo = Math.max(0, m.bottom - topHoja);
+      } else {
+        var r = dw.getBoundingClientRect();
+        if (r.width && r.left < m.right && r.right > m.left) derecha = Math.max(0, m.right - r.left);
+      }
     }
     state.map.fitBounds(L.latLngBounds(ll, ll), {
       paddingTopLeft: [40, 40],
-      paddingBottomRight: [derecha + 40, 40],
+      paddingBottomRight: [derecha + 40, abajo + 40],
       maxZoom: zoom || state.map.getZoom(),
       animate: true,
     });
@@ -1705,6 +1718,13 @@
     if (state.markers[id]) state.markers[id].setZIndexOffset(1000);
     var d = state.index[id];
     root.setAttribute("data-drawer-open", "true");
+    // En movil lista y ficha no caben juntas: se cierra la lista para que
+    // se vea el vehiculo sobre la hoja de la ficha.
+    if (esMovilLive() && root.getAttribute("data-mobile-filters") === "true") {
+      root.removeAttribute("data-mobile-filters");
+      var fe = document.getElementById("tp-live-filters-expand");
+      if (fe) fe.hidden = false;
+    }
     // Paridad legacy (devices.select → fitBounds con maxZoom 18): al elegir un
     // vehiculo se acerca a nivel calle y queda SIGUIENDOLO en cada
     // actualizacion hasta que el usuario arrastra el mapa.
@@ -4372,6 +4392,20 @@
       });
     }
 
+    // Movil: «Mostrar en el mapa» despliega los interruptores de capa
+    // (plegados por live-ops.css ≤900px). En escritorio el boton no se ve.
+    var togglesMore = document.getElementById("tp-live-toggles-more");
+    if (togglesMore) {
+      togglesMore.addEventListener("click", function () {
+        var ctl = togglesMore.closest(".tp-live__map-controls");
+        if (!ctl) return;
+        var abrir = ctl.getAttribute("data-toggles-open") !== "true";
+        if (abrir) ctl.setAttribute("data-toggles-open", "true");
+        else ctl.removeAttribute("data-toggles-open");
+        togglesMore.setAttribute("aria-expanded", abrir ? "true" : "false");
+      });
+    }
+
     // Geolocalización
     var geo = document.getElementById("tp-live-geolocate");
     if (geo)
@@ -4735,6 +4769,15 @@
 
     sincronizaTirador();
 
+    // Movil: tocar el mapa con la lista abierta encima la cierra (no hay
+    // velo; el mapa hace de "fuera").
+    var mapaEl = document.getElementById("tp-live-map");
+    if (mapaEl) mapaEl.addEventListener("click", function (e) {
+      if (!movilLista.matches || root.getAttribute("data-mobile-filters") !== "true") return;
+      if (e.target.closest && e.target.closest(".leaflet-control, .tp-live__filters")) return;
+      cierraLista();
+    });
+
     var dc = document.getElementById("tp-drawer-close");
     if (dc) dc.addEventListener("click", deselectDevice);
 
@@ -4758,6 +4801,7 @@
         e.preventDefault();
         var panel = toPois ? "pois" : toZones ? "zones" : toRoutes ? "routes" : "objects";
         switchPanel(panel);
+        muestraListaEnMovil();
         try {
           history.replaceState(null, "", panel === "objects" ? "/ui/v2/live" : "/ui/v2/live?panel=" + panel);
         } catch (err) {}
@@ -4765,8 +4809,20 @@
     });
     try {
       var ip = new URLSearchParams(location.search).get("panel");
-      if (ip === "pois" || ip === "zones" || ip === "routes") switchPanel(ip);
+      if (ip === "pois" || ip === "zones" || ip === "routes") {
+        switchPanel(ip);
+        muestraListaEnMovil();
+      }
     } catch (e) {}
+
+    // En movil la lista va oculta sobre el mapa: si se elige Geocercas/POI/
+    // Rutas desde el menu hay que abrirla (y cerrar el menu superpuesto), o
+    // solo se ve el mapa. En escritorio no cambia nada.
+    function muestraListaEnMovil() {
+      if (!movilLista.matches) return;
+      if (window.tpRail) window.tpRail.closeIfOverlay();
+      abreLista();
+    }
   }
 
   function switchPanel(name) {

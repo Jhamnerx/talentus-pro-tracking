@@ -43,6 +43,11 @@
 
             <div class="tp-chat__conv" id="tp-chat-conv" hidden>
                 <header class="tp-chat__conv-head">
+                    {{-- Solo en móvil: vuelve a la lista de conversaciones --}}
+                    <button type="button" class="tp-chat__back" id="tp-chat-back" aria-label="{{ trans('front.back') }}">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+                    </button>
                     <span class="tp-chat__conv-name" id="tp-chat-conv-name">—</span>
                 </header>
                 <div class="tp-chat__messages" id="tp-chat-messages"></div>

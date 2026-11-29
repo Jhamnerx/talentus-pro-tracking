@@ -1,0 +1,510 @@
+/* ============================================================
+ * UI v2 · Reglas globales de móvil y táctil
+ * ------------------------------------------------------------
+ * Revisión móvil del 28-nov-2026 (docs/revision-movil-ui-v2.md).
+ * Va la última del <head> (layout.blade.php) para ganar a las
+ * hojas de cada componente con la misma especificidad.
+ *
+ * Breakpoints (escala documentada en tokens.css):
+ *   480 teléfono pequeño · 639 teléfono · 767 armazón móvil
+ *   900 mapa en vivo · 1100 portátil estrecho
+ * Táctil se detecta con (pointer: coarse) / (hover: none), no por
+ * ancho: una tableta grande también necesita objetivos de 40 px.
+ * ============================================================ */
+
+/* ── 1. iOS hace zoom al enfocar un campo de menos de 16 px ──── */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ── 2. Scroll: sin pull-to-refresh accidental ni encadenado ──── */
+html,
+body {
+  overscroll-behavior: none;
+}
+.tp-workspace,
+.tp-rail__nav,
+.tp-tray__body,
+.tp-modal__body,
+.tp-live__filters,
+.tp-live__drawer,
+.tp-live__drawer-body,
+.tp-chat__convs,
+.tp-chat__messages,
+.tpai__body {
+  overscroll-behavior: contain;
+}
+
+/* Sin zoom por doble toque en botones (Safari espera 300 ms) */
+button,
+[role="button"],
+a,
+.leaflet-control a {
+  touch-action: manipulation;
+}
+
+/* ── 3. Objetivos táctiles de al menos 40 px ─────────────────── */
+@media (pointer: coarse) {
+  .tp-btn--sm {
+    height: 36px;
+  }
+  .tp-btn--icon,
+  .tp-btn--icon.tp-btn--sm {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+  .tp-scope .tp-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .tp-modal__close {
+    width: 44px;
+    height: 44px;
+  }
+  .tp-svc-kebab__btn {
+    width: 40px;
+    height: 40px;
+  }
+  .tp-alerts__rule-edit,
+  .tp-alerts__rule-del {
+    width: 40px;
+    height: 40px;
+  }
+  .tp-hist-tl__play {
+    width: 36px;
+    height: 36px;
+  }
+  .tp-menu__item,
+  .tp-rail__item {
+    min-height: 44px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* ── 4. Lo que solo aparecía con :hover, visible en táctil ───── */
+@media (hover: none) {
+  .tp-alerts__rule-edit,
+  .tp-alerts__rule-del,
+  .tp-hist-tl__play {
+    opacity: 1;
+  }
+  /* El tooltip se quedaba pegado tras el toque (hover pegajoso) */
+  .tp-has-tooltip[data-tooltip]::after {
+    display: none;
+  }
+  /* Con los nombres ocultos, el vehículo elegido enseña el suyo
+     (en escritorio lo hace el :hover). */
+  .leaflet-container:not(.tp-show-names) .tp-lmarker--selected {
+    z-index: 10000 !important;
+  }
+  .leaflet-container:not(.tp-show-names) .tp-lmarker--selected .tp-lmarker__name {
+    display: block;
+  }
+  .leaflet-container:not(.tp-show-names) .tp-lmarker--selected .tp-lmarker__title {
+    display: inline;
+  }
+}
+
+/* ── 5. Botón flotante del asistente IA ──────────────────────── */
+.tpai-fab {
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 640px) {
+  .tpai-fab {
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .tpai {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+@media (max-width: 900px) {
+  /* Con un panel superpuesto abierto el botón tapaba su pie
+     (Refrescar, Centrar, el kebab de la última fila…) */
+  body:has(.tp-live[data-mobile-filters="true"]) .tpai-fab,
+  body:has(.tp-live[data-drawer-open="true"]) .tpai-fab,
+  body:has(.tp-tray:not([hidden])) .tpai-fab,
+  body:has(.tp-live__map-controls[data-toggles-open="true"]) .tpai-fab,
+  body:has(.tp-history__bottom:not([hidden])) .tpai-fab {
+    display: none;
+  }
+  /* En el mapa sube por encima del tirador de la barra de widgets */
+  body:has(.tp-live) .tpai-fab {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Eventos (lista): por encima del pie Exportar · Refrescar · Borrar */
+  body:has(.tp-events:not([data-view="map"])) .tpai-fab {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+  /* En el chat sube por encima del campo de mensaje y su botón Enviar */
+  body:has(.tp-chat[data-view="thread"]) .tpai-fab,
+  body:has(.tp-chat__conv:not([hidden])) .tpai-fab {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 767px) {
+  /* Menú lateral abierto (superpuesto): el botón quedaba encima del menú */
+  html[data-rail="full"] .tpai-fab {
+    display: none;
+  }
+}
+
+/* ── 6. Avisos (toasts) de borde a borde ─────────────────────── */
+@media (max-width: 639px) {
+  .tp-toast-host {
+    top: calc(var(--topbar-h) + 8px);
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    align-items: stretch;
+  }
+  .tp-toast {
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* ── 7. Zonas seguras (notch / barra de inicio) ──────────────── */
+.tp-topbar {
+  padding-left: max(var(--tp-topbar-pad, var(--sp-4)), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--tp-topbar-pad, var(--sp-4)), env(safe-area-inset-right, 0px));
+}
+@media (max-width: 639px) {
+  .tp-topbar {
+    --tp-topbar-pad: 10px;
+  }
+}
+.tp-tray__panel,
+.tp-chat__composer {
+  padding-bottom: max(var(--tp-safe-pad, 0px), env(safe-area-inset-bottom, 0px));
+}
+.tp-chat__composer {
+  --tp-safe-pad: 10px;
+}
+@media (min-width: 761px) {
+  .tp-chat__composer {
+    --tp-safe-pad: 14px;
+  }
+}
+
+/* ── 8. Modales: pantalla completa en teléfono ───────────────── */
+@media (max-width: 639px) {
+  .tp-modal,
+  .tp-modal.tp-modal--device,
+  .tp-modal.tp-modal--viewer {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    height: 100dvh;
+    max-height: 100%;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  .tp-modal .tp-modal__inner,
+  .tp-modal.tp-modal--device .tp-modal__inner {
+    height: 100%;
+    max-height: none;
+  }
+  .tp-modal[open] {
+    animation-name: tp-modal-sheet-in;
+  }
+  .tp-modal__head {
+    padding-top: max(var(--sp-2), env(safe-area-inset-top, 0px));
+    padding-right: var(--sp-2);
+  }
+  .tp-modal__body {
+    padding: var(--sp-3);
+  }
+  /* El pie no hacía wrap: con 4 botones el primero salía cortado («evo») */
+  .tp-modal__foot {
+    flex-wrap: wrap;
+    padding: var(--sp-2) var(--sp-3);
+    padding-bottom: max(var(--sp-2), env(safe-area-inset-bottom, 0px));
+  }
+  .tp-modal__foot .tp-btn {
+    flex: 1 1 auto;
+    height: 44px;
+  }
+  .tp-modal__foot .tp-modal__foot-start {
+    flex: 1 1 100%;
+    margin-right: 0;
+  }
+  .tp-modal__close {
+    width: 44px;
+    height: 44px;
+  }
+}
+@keyframes tp-modal-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-modal[open] {
+    animation: none;
+  }
+}
+
+/* ── 9. Tablas como tarjetas en teléfono ─────────────────────── */
+/* data-label / data-card-role los pone shell.js (tablas como tarjetas).
+   La primera columna con dato hace de título; la de selección va a la
+   izquierda y la de acciones (kebab) arriba a la derecha. */
+@media (max-width: 639px) {
+  table[data-card-table] {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: 0;
+    background: transparent;
+  }
+  table[data-card-table] thead {
+    display: none;
+  }
+  table[data-card-table] tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+  }
+  table[data-card-table] tr {
+    position: relative;
+    display: block;
+    padding: 10px 52px 10px 12px;
+    border: 1px solid var(--border-default, #e2e8f0);
+    border-radius: 12px;
+    background: var(--surface-raised, #fff);
+  }
+  table[data-card-table] tr:has(> td[data-card-role="select"]) {
+    padding-left: 44px;
+  }
+  table[data-card-table] td {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    padding: 3px 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    text-align: left !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table[data-card-table] td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    flex: 0 0 38%;
+    max-width: 38%;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--fg-tertiary, #64748b);
+  }
+  table[data-card-table] td > * {
+    min-width: 0;
+  }
+  /* Título de la tarjeta: la primera celda con dato */
+  table[data-card-table] tr > td:not([data-card-role]):first-child,
+  table[data-card-table] tr > td[data-card-role="select"] + td {
+    font-size: 14px;
+    font-weight: 600;
+    padding-bottom: 6px !important;
+  }
+  table[data-card-table] tr > td:not([data-card-role]):first-child::before,
+  table[data-card-table] tr > td[data-card-role="select"] + td::before {
+    display: none;
+  }
+  table[data-card-table] td[data-card-role="select"] {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 32px;
+    height: 32px;
+    padding: 0 !important;
+    align-items: center;
+    justify-content: center;
+  }
+  table[data-card-table] td[data-card-role="actions"] {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: auto !important;
+    padding: 0 !important;
+  }
+  table[data-card-table] td[data-card-role="actions"]::before {
+    display: none;
+  }
+  /* Filas de estado (vacío / cargando) */
+  table[data-card-table] tr[data-card-full],
+  table[data-card-table] tr[data-card-full] {
+    padding: 18px 12px;
+    text-align: center;
+  }
+  table[data-card-table] tr[data-card-full] td {
+    justify-content: center;
+    text-align: center !important;
+  }
+  table[data-card-table] tbody tr:hover td {
+    background: transparent;
+  }
+}
+
+/* ── 10. Filtros plegables (partials/mobile-filters-toggle) ──── */
+.tp-mobile-filters-toggle {
+  display: none;
+}
+@media (max-width: 639px) {
+  [data-tp-mobile-filters] .tp-mobile-filters-toggle {
+    display: inline-flex;
+    gap: 6px;
+    width: 100%;
+    justify-content: center;
+    margin-top: 8px;
+    border: 1px solid var(--border-default, #e2e8f0);
+  }
+  /* Se queda visible el primer campo (el buscador) */
+  .tp-fleet__filters-card[data-tp-mobile-filters]:not([data-open]) .tp-fleet__filters-grid > .tp-field:not(:first-child),
+  [data-tp-mobile-filters]:not([data-open]) [data-tp-filter-extra] {
+    display: none !important;
+  }
+  /* Con la tabla en tarjetas la página hace un solo scroll: sin el alto
+     mínimo de 75vh ni el scroll interno de la tabla (scroll anidado). */
+  .tp-fleet__table-card {
+    min-height: 0 !important;
+    flex: 0 0 auto;
+  }
+  .tp-fleet__table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    margin: 0;
+    max-width: none;
+  }
+  .tp-fleet__table tbody td {
+    max-width: none;
+  }
+  .tp-fleet__table thead th:first-child,
+  .tp-fleet__table tbody td:first-child {
+    background: transparent;
+  }
+}
+@media (max-width: 639px) {
+  table[data-card-table] td[data-card-empty]:not(:first-child) {
+    display: none;
+  }
+}
+
+/* tp-select deja su control (.tp-dd) justo detrás del <select> oculto */
+@media (max-width: 639px) {
+  [data-tp-mobile-filters]:not([data-open]) [data-tp-filter-extra] + .tp-dd {
+    display: none !important;
+  }
+}
+
+/* ── 11. Conmutador Lista | Mapa (partials/mobile-view-switch) ─ */
+.tp-mobile-viewswitch {
+  display: none;
+}
+@media (max-width: 767px) {
+  [data-tp-views] > .tp-mobile-viewswitch {
+    display: flex;
+    gap: 4px;
+    margin: 8px 10px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface-sunken, #f1f5f9);
+  }
+  .tp-mobile-viewswitch [data-tp-view] {
+    flex: 1 1 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 38px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fg-secondary, #475569);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tp-mobile-viewswitch [data-tp-view][aria-selected="true"] {
+    background: var(--surface-raised, #fff);
+    color: var(--fg-primary, #0f172a);
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08));
+  }
+  [data-tp-views]:not([data-view="map"]) > [data-tp-view-pane="map"],
+  [data-tp-views][data-view="map"] > [data-tp-view-pane="list"] {
+    display: none !important;
+  }
+}
+
+/* ── 12. Arreglos puntuales por pantalla ─────────────────────── */
+@media (max-width: 639px) {
+  /* Pestañas de página (Enviar comando, Operaciones…): se salían de la
+     pantalla («Plantillas de GP…»). Scroll horizontal sin barra. */
+  .tp-tabs,
+  .tp-tabs__nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tp-tabs::-webkit-scrollbar,
+  .tp-tabs__nav::-webkit-scrollbar {
+    display: none;
+  }
+  .tp-tabs > *,
+  .tp-tabs__nav > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  /* Operaciones: cuatro KPI a ancho completo con un guion cada uno */
+  .tp-ops__kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+    gap: 8px;
+  }
+
+  /* Monitoreo de grupo: en una columna, más de 4 celdas no tiene sentido */
+  #tp-mon-sizes [data-size="6"],
+  #tp-mon-sizes [data-size="9"],
+  #tp-mon-sizes [data-size="12"],
+  #tp-mon-sizes [data-size="16"],
+  #tp-mon-sizes [data-size="24"],
+  #tp-mon-sizes [data-size="32"] {
+    display: none;
+  }
+
+  /* Programaciones de ruta: la fila de punto de control mide ~610 px fijos.
+     En teléfono pasa a dos líneas: nº + geocerca arriba, el resto abajo. */
+  .tp-rsch__cphead {
+    display: none;
+  }
+  .tp-rsch__cp {
+    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    padding: 8px;
+    border: 1px solid var(--border-subtle, #eef2f6);
+    border-radius: 10px;
+  }
+  /* Hijos: nº, <select> oculto, .tp-dd (tp-select), 3 números, etiqueta, acciones */
+  .tp-rsch__cp > select,
+  .tp-rsch__cp > .tp-dd,
+  .tp-rsch__cp > :nth-child(n + 7) {
+    grid-column: 2 / -1;
+  }
+}

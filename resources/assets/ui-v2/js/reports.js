@@ -341,11 +341,13 @@
       ROW +
       '<div class="tp-form__field" data-error-for="date_from from_time"><span class="tp-form__label">' + tpT('ui.date_from') + '</span>' +
       fechaHora("from", range.from, range.fromTime) + "</div>" +
-      '<div class="tp-form__field" data-rep-field="geofences" data-error-for="geofences"><span class="tp-form__label">' + tpT('ui.geofences_label') + '</span><div data-rep-geofences></div></div>' +
-      "</div>" +
-      ROW +
+      // Desde y Hasta en la misma fila: con Geocercas entre medias, en móvil
+      // (una columna) quedaba «Fecha desde → Geocercas → Fecha hasta».
       '<div class="tp-form__field" data-error-for="date_to to_time"><span class="tp-form__label">' + tpT('ui.date_to') + '</span>' +
       fechaHora("to", range.to, range.toTime) + "</div>" +
+      "</div>" +
+      ROW +
+      '<div class="tp-form__field" data-rep-field="geofences" data-error-for="geofences"><span class="tp-form__label">' + tpT('ui.geofences_label') + '</span><div data-rep-geofences></div></div>' +
       // Filtro de días y franja horaria: no lo tiene el legacy, pero es lo
       // que permite "solo lunes a viernes de 08:00 a 18:00". Plegado.
       '<div class="tp-form__field"><span class="tp-form__label">&nbsp;</span>' +

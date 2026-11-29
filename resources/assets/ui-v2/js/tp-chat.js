@@ -132,6 +132,8 @@
 
     placeholderEl.hidden = true;
     convEl.hidden = false;
+    // En movil la lista y la conversacion no caben juntas (chat.css)
+    root.setAttribute("data-view", "thread");
     msgsEl.innerHTML = '<div class="tp-chat__loading">' + tpT('ui.loading_ellipsis') + '</div>';
 
     get(URLS.open.replace("{id}", deviceId)).then(function (res) {
@@ -140,7 +142,8 @@
       nameEl.textContent = res.name || "";
       msgsEl.innerHTML = "";
       renderMessages(res.messages || [], true);
-      inputEl.focus();
+      // En tactil el foco abre el teclado y tapa los mensajes recien cargados
+      if (!window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
       startMsgPoll();
     });
   }
@@ -185,6 +188,14 @@
 
     msgTimer = setInterval(pollMessages, hayPush ? MS_CON_PUSH : MS_SIN_PUSH);
   }
+
+  /* ----- Volver a la lista (solo visible en movil) ----- */
+  var backEl = document.getElementById("tp-chat-back");
+  if (backEl) backEl.addEventListener("click", function () {
+    root.removeAttribute("data-view");
+    var active = convsEl.querySelector(".tp-chat__conv-item.is-active");
+    if (active && active.focus) active.focus();
+  });
 
   /* ----- Enviar ----- */
   composerEl.addEventListener("submit", function (e) {

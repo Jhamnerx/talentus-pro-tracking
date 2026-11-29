@@ -101,7 +101,7 @@
         {{-- Panel de filtros en tarjeta. Los desplegables se rellenan con lo que
              hay REALMENTE en la flota del usuario (grupos, modelos, protocolos),
              no con un catálogo fijo: ver 'filters' en el feed. --}}
-        <section class="tp-fleet__filters-card">
+        <section class="tp-fleet__filters-card" data-tp-mobile-filters>
             <div class="tp-fleet__filters-grid">
                 <label class="tp-field">
                     <span class="tp-field__label">{{ trans('front.search') }}</span>
@@ -167,6 +167,8 @@
                     </select>
                 </label>
             </div>
+            {{-- Solo en teléfono (mobile.css): el resto de filtros va plegado bajo el buscador --}}
+            @include('ui.v2.partials.mobile-filters-toggle')
         </section>
 
         <section class="tp-fleet__table-card">

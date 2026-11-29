@@ -568,6 +568,30 @@ class DashboardController extends BaseController
         return array_slice($rows, 0, 8);
     }
 
+    /**
+     * Texto de un evento para la lista del tablero. La consulta es cruda (sin
+     * el modelo), así que el mensaje llega tal cual está en la tabla y, en los
+     * eventos de geocerca, es el código («zone_in»). Si el mensaje está vacío o
+     * es un código, se usa el nombre traducido del tipo (Event::name).
+     */
+    private function eventLabel(?string $type, ?string $message, string $cat): string
+    {
+        $message = trim((string) $message);
+        if ($message !== '' && !preg_match('/^[a-z0-9_]+$/', $message)) {
+            return $message;
+        }
+
+        $event = new \Tobuli\Entities\Event();
+        $event->type = (string) ($type ?: $message);
+        $name = (string) ($event->name ?? '');
+
+        if ($name !== '' && $name !== $event->type) {
+            return $name;
+        }
+
+        return self::categories()[$cat]['label'] ?? ($message ?: (string) $type);
+    }
+
     /** Últimas notificaciones (eventos) del período. */
     private function latestNotifications(string $from, string $to): array
     {
@@ -584,7 +608,7 @@ class DashboardController extends BaseController
             $cat = $this->classify($r->type, (string) $r->message);
             $out[] = [
                 'device'  => (string) $r->name,
-                'message' => $r->message ?: (self::categories()[$cat]['label'] ?? $r->type),
+                'message' => $this->eventLabel($r->type, $r->message, $cat),
                 // UTC → TZ del usuario (la lista mostraba hora de servidor)
                 'time'    => $r->time ? \Formatter::time()->convert($r->time) : '',
                 'color'   => self::categories()[$cat]['color'] ?? '#cbd5e1',

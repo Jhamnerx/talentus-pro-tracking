@@ -839,3 +839,37 @@
 }
 .tp-dash-opt [data-opt-reset] { align-self: flex-start; }
 @media (max-width: 560px) { .tp-dash-opt__grid { grid-template-columns: 1fr; } }
+
+/* ── Teléfono (revisión móvil 28-nov-2026) ─────────────────────
+   Cada KPI medía ~170 px para un solo número: el tablero llegaba a
+   ~6.400 px. En fila (icono + etiqueta/valor) y con menos aire. */
+@media (max-width: 639px) {
+  .tp-dash__kpis {
+    gap: 8px;
+  }
+  .tp-dash__kpis > .tp-kpi {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+  .tp-dash__kpis .tp-kpi__icon {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    border-radius: 10px;
+  }
+  .tp-dash__kpis .tp-kpi__value {
+    font-size: 22px;
+    line-height: 1.15;
+  }
+  .tp-dash__kpis .tp-kpi__label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Top 5: la tabla quedaba recortada por .tp-widget{overflow:hidden} */
+  [data-widget="topspeed"] .tp-widget__body {
+    overflow-x: auto;
+  }
+}

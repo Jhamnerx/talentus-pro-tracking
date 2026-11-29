@@ -250,3 +250,127 @@
   window.Talentus.setDensity = setDensity;
   window.Talentus.toast = window.tpToast;
 })();
+
+/* ---------- Tablas como tarjetas en movil ----------
+   mobile.css convierte .tp-svc-table y .tp-fleet__table en tarjetas por
+   debajo de 640 px. Cada celda necesita su etiqueta (data-label, sacada del
+   <th> de su columna) y saber si es la celda de seleccion o de acciones.
+   Las tablas se repintan por JS en cada pantalla, asi que se etiqueta al
+   vuelo con un MutationObserver (agrupado con setTimeout: rAF se pausa con la pestaña oculta). */
+(function () {
+  "use strict";
+  var SEL = "table.tp-svc-table, table.tp-fleet__table, table.tp-devlist__table";
+  var pendiente = false;
+
+  function texto(th) {
+    return th ? (th.getAttribute("data-label") || th.textContent || "").replace(/[▲▼↑↓]/g, "").replace(/\s+/g, " ").trim() : "";
+  }
+
+  function etiqueta(tabla) {
+    var cab = tabla.tHead && tabla.tHead.rows[tabla.tHead.rows.length - 1];
+    if (!cab) return;
+    tabla.setAttribute("data-card-table", "");
+    var labels = Array.prototype.map.call(cab.cells, texto);
+    Array.prototype.forEach.call(tabla.tBodies, function (tb) {
+      Array.prototype.forEach.call(tb.rows, function (tr) {
+        if (tr.cells.length === 1 && tr.cells[0].colSpan > 1) {
+          tr.setAttribute("data-card-full", "");
+          return;
+        }
+        var col = 0;
+        Array.prototype.forEach.call(tr.cells, function (td) {
+          var lab = labels[col] || "";
+          col += td.colSpan || 1;
+          // Celdas sin dato («—»): sobran en la tarjeta (mobile.css las oculta).
+          var vacia = !td.querySelector("input, button, svg, img") && /^[s—–-]*$/.test(td.textContent);
+          if (vacia) td.setAttribute("data-card-empty", "");
+          else td.removeAttribute("data-card-empty");
+          if (td.hasAttribute("data-card-done") && td.getAttribute("data-label") === lab) return;
+          td.setAttribute("data-card-done", "");
+          td.setAttribute("data-label", lab);
+          var soloCheck = td.querySelector('input[type="checkbox"]') && !td.textContent.trim() && td.children.length <= 2;
+          var acciones = td.classList.contains("tp-svc-table__actions") || td.classList.contains("tp-fleet__th-actions") ||
+            !!td.querySelector(".tp-svc-kebab, [data-kebab], .tp-fleet__kebab");
+          if (soloCheck) td.setAttribute("data-card-role", "select");
+          else if (acciones) td.setAttribute("data-card-role", "actions");
+        });
+      });
+    });
+  }
+
+  function barre() {
+    pendiente = false;
+    Array.prototype.forEach.call(document.querySelectorAll(SEL), etiqueta);
+  }
+  function programa() {
+    if (pendiente) return;
+    pendiente = true;
+    setTimeout(barre, 30);
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", programa);
+  else programa();
+  new MutationObserver(function (muts) {
+    for (var i = 0; i < muts.length; i++) {
+      var t = muts[i].target;
+      if (t.nodeType === 1 && (t.closest ? t.closest("table") : null)) { programa(); return; }
+      var nodes = muts[i].addedNodes;
+      for (var j = 0; j < nodes.length; j++) {
+        if (nodes[j].nodeType === 1 && (nodes[j].matches("table, tr, tbody") || nodes[j].querySelector("table"))) { programa(); return; }
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+/* ---------- Filtros plegables en movil ----------
+   [data-tp-filters-toggle] dentro de [data-tp-mobile-filters]: abre y
+   cierra los filtros secundarios (mobile.css los oculta bajo 640 px). */
+document.addEventListener("click", function (e) {
+  var btn = e.target.closest && e.target.closest("[data-tp-filters-toggle]");
+  if (!btn) return;
+  var box = btn.closest("[data-tp-mobile-filters]");
+  if (!box) return;
+  var abrir = !box.hasAttribute("data-open");
+  if (abrir) box.setAttribute("data-open", "");
+  else box.removeAttribute("data-open");
+  btn.setAttribute("aria-expanded", abrir ? "true" : "false");
+  var c = btn.querySelector("[data-when-closed]");
+  var o = btn.querySelector("[data-when-open]");
+  if (c) c.hidden = abrir;
+  if (o) o.hidden = !abrir;
+});
+
+/* ---------- Conmutador Lista | Mapa en movil ----------
+   partials/mobile-view-switch: [data-tp-view] dentro de [data-tp-views].
+   Guarda la vista en data-view del contenedor (mobile.css enseña el panel
+   [data-tp-view-pane] que toca) y avisa a Leaflet con un resize al volver
+   al mapa (estaba con display:none y mediria 0x0).
+   window.tpMobileView.show(contenedor, "map") lo usan las pantallas para
+   saltar al mapa al elegir un elemento de la lista. */
+(function () {
+  "use strict";
+  function show(box, view) {
+    if (!box) return;
+    box.setAttribute("data-view", view);
+    Array.prototype.forEach.call(box.querySelectorAll("[data-tp-view]"), function (b) {
+      b.setAttribute("aria-selected", b.getAttribute("data-tp-view") === view ? "true" : "false");
+    });
+    if (view === "map") {
+      setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 30);
+    }
+  }
+  function esMovil() {
+    return window.matchMedia("(max-width: 767px)").matches;
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-tp-view]");
+    if (!b) return;
+    show(b.closest("[data-tp-views]"), b.getAttribute("data-tp-view"));
+  });
+  window.tpMobileView = {
+    show: show,
+    isMobile: esMovil,
+    // Solo en movil: en escritorio lista y mapa conviven y no hay que saltar.
+    showMapIfMobile: function (box) { if (esMovil()) show(box, "map"); },
+  };
+})();
