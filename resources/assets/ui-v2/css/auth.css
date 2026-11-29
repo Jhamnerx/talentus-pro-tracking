@@ -23,6 +23,7 @@ body.sign-in-layout {
     Arial,
     sans-serif;
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: #060b34;
   background-size: cover;
   background-position: center;
@@ -56,6 +57,7 @@ body.sign-in-layout .center-vertical {
   display: flex;
   align-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 40px 0;
 }
 body.sign-in-layout .center-vertical > .container {

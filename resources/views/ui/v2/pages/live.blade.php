@@ -581,6 +581,18 @@
 
                 <div class="tp-live__map-controls-divider" aria-hidden="true"></div>
 
+                {{-- Solo en móvil (live-ops.css ≤900px): los interruptores de capa
+                     van plegados detrás de este botón; abiertos ocupaban todo el alto. --}}
+                <button class="tp-btn tp-btn--ghost tp-btn--icon tp-btn--sm tp-live__toggles-more" id="tp-live-toggles-more"
+                    title="{{ trans('ui.map_visibility') }}" aria-label="{{ trans('ui.map_visibility') }}"
+                    aria-expanded="false" type="button">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                </button>
+
                 {{-- Layer toggles --}}
                 <button class="tp-btn tp-btn--ghost tp-btn--icon tp-btn--sm tp-live__toggle" id="tp-live-toggle-cluster"
                     data-toggle="cluster" title="{{ trans('ui.cluster_nearby_vehicles') }}" aria-label="{{ trans('ui.cluster_vehicles') }}"
@@ -779,7 +791,7 @@
                 <div id="tp-drawer-widgets" class="tp-dw-wrap"></div>
 
                 {{-- Quick actions --}}
-                <div class="tp-stack" style="gap:8px;">
+                <div class="tp-stack tp-drawer-actions" style="gap:8px;">
                     <button class="tp-btn tp-btn--secondary tp-btn--block" id="tp-drawer-center" type="button">
                         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

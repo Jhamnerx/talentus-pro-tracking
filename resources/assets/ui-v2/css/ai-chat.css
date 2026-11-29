@@ -7,9 +7,10 @@
   position: fixed;
   right: 20px;
   bottom: 88px;
-  z-index: 2147483000; /* por encima de todo (incluida la barra de depuracion); los <dialog> van en el top layer */
+  z-index: var(--z-fab, 2147483000); /* por encima de todo (incluida la barra de depuracion); los <dialog> van en el top layer */
   width: min(420px, calc(100vw - 40px));
   height: min(680px, calc(100vh - var(--topbar-h, 56px) - 108px));
+  height: min(680px, calc(100dvh - var(--topbar-h, 56px) - 108px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -30,7 +31,7 @@
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 2147483000; /* por encima de todo (incluida la barra de depuracion); los <dialog> van en el top layer */
+  z-index: var(--z-fab, 2147483000); /* por encima de todo (incluida la barra de depuracion); los <dialog> van en el top layer */
   width: 56px;
   height: 56px;
   display: inline-flex;

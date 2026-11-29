@@ -238,6 +238,7 @@ body {
 .leaflet-popup-device .popup-body {
   padding: 6px 12px 10px;
   max-height: 60vh;
+  max-height: 60dvh;
   overflow: auto;
 }
 

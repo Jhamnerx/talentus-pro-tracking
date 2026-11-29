@@ -201,6 +201,21 @@
   --z-command: 70;
   --z-tooltip: 80;
   --z-max: 9999;
+  /* Capas que no caben en la escala de arriba: los popovers de tp-select /
+     tp-datepicker / tp-chips-select van sobre los modales no nativos, y el
+     asistente IA sobre la barra de depuración. Usar estos, no literales. */
+  --z-popover: 5000;
+  --z-fab: 2147483000;
+
+  /* === BREAKPOINTS (no se pueden usar en @media: solo referencia) ===
+   * 480  teléfono pequeño
+   * 639  teléfono (topbar compacto, modales a pantalla completa, tablas
+   *      como tarjetas)
+   * 767  armazón móvil (rail superpuesto con hamburguesa)
+   * 900  mapa en vivo / historial: paneles superpuestos y hojas inferiores
+   * 1100 portátil estrecho
+   * Táctil: (pointer: coarse) y (hover: none), no el ancho. Las reglas
+   * globales de móvil viven en mobile.css. */
 
   /* === LAYOUT ============================================= */
   --rail-w: 56px;

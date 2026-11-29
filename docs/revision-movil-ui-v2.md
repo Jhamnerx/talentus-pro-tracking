@@ -213,3 +213,21 @@ documentarla en `tokens.css`. Archivos sin ninguna regla móvil: `modal.css`, `m
 | 5 | `tp-svc-table` y Flota → tarjetas | Medio | 9 pantallas |
 | 6 | Eventos, Historial, Tablero, Alertas (maquetación móvil propia) | Medio | Pantallas de consulta |
 | 7 | Breakpoints, z-index en tokens, safe-area | Bajo | Mantenimiento |
+
+---
+
+## 6. Estado — aplicado en la rama `fix/movil-ui-v2` (28-nov-2026)
+
+| Ola | Aplicado |
+|---|---|
+| 1 | Chat lista ⇄ conversación con «volver»; Geocercas/POI/Rutas abren su lista y cierran el menú; menú Herramientas de borde a borde. |
+| 2 | Hoja global `css/mobile.css` (cargada la última): `dvh` junto a cada `vh`; inputs a 16 px en táctil; `overscroll-behavior`; `touch-action: manipulation`; objetivos de 40–44 px; acciones y nombres que dependían de `:hover` visibles en táctil; tooltips solo con hover; botón IA oculto con paneles abiertos y recolocado en mapa/chat/eventos; toasts de borde a borde; `viewport-fit=cover` + safe-area. |
+| 3 | Modales a pantalla completa en teléfono, pie con wrap y botones de 44 px; formulario de reportes con Desde/Hasta en la misma fila. |
+| 4 | Mapa: ficha del vehículo como hoja inferior (el vehículo queda centrado encima), lista y ficha excluyentes, tocar el mapa cierra la lista, acciones antes que las esferas, interruptores de capa plegados tras «Mostrar en el mapa», tirador de 40 px. |
+| 5 | `tp-svc-table`, Vehículos y las tablas del modal de vehículo pasan a tarjetas (etiquetas desde el `<th>` vía `shell.js`); celdas vacías ocultas; filtros de Vehículos plegables. |
+| 6 | Eventos con conmutador Lista \| Mapa y filtros plegables; Historial con panel superior que se pliega al cargar, pie a todo el ancho y gestos táctiles en el gráfico; Tablero con KPI compactas, Top 5 con scroll y mensajes traducidos (`zone_in`); Alertas con tipos traducidos y horario pintable con el dedo; ayudas «?» con toque; Operaciones KPI 2×2; Monitoreo sin tamaños >4; Programaciones de ruta en dos líneas; pestañas con scroll; selector de chips limitado al ancho. |
+| 7 | Escala de breakpoints y tokens `--z-popover`/`--z-fab` documentados en `tokens.css`; regla muerta de `history.css` eliminada. |
+
+Pendiente (no abordado): el tablero sigue siendo largo por los widgets (≈6.150 px; plegarlos o
+pasarlos a carrusel), la paleta de comandos con el teclado virtual abierto y la reorganización por
+grupos del menú lateral.

@@ -1213,6 +1213,46 @@
       e.preventDefault();
       zoomGraph(e.deltaY < 0 ? 0.7 : 1.4);
     }, { passive: false });
+
+    // Tactil: un dedo = paneo horizontal (como arrastrar con el raton) y dos
+    // dedos = zoom (como la rueda). Un toque sin mover lo resuelve el click
+    // que genera el navegador. touch-action:pan-y deja el scroll vertical.
+    gc.style.touchAction = "pan-y";
+    var gTouch = null;
+    function distTouch(t) { return Math.abs(t[0].clientX - t[1].clientX); }
+    gc.addEventListener("touchstart", function (e) {
+      if (e.touches.length === 1) {
+        gTouch = { mode: "pan", x: e.touches[0].clientX, s: state.view.s, e: state.view.e, moved: false };
+      } else if (e.touches.length === 2) {
+        gTouch = { mode: "pinch", d: Math.max(20, distTouch(e.touches)) };
+      }
+    }, { passive: true });
+    gc.addEventListener("touchmove", function (e) {
+      if (!gTouch) return;
+      if (gTouch.mode === "pinch" && e.touches.length === 2) {
+        e.preventDefault();
+        var d = Math.max(20, distTouch(e.touches));
+        var f = gTouch.d / d;
+        if (f < 0.85 || f > 1.18) { zoomGraph(f < 1 ? 0.8 : 1.25); gTouch.d = d; }
+        return;
+      }
+      if (gTouch.mode !== "pan" || e.touches.length !== 1) return;
+      var dx = e.touches[0].clientX - gTouch.x;
+      if (Math.abs(dx) > 6) gTouch.moved = true;
+      if (!gTouch.moved) return;
+      var len = state.positions.length, span = gTouch.e - gTouch.s;
+      if (span >= len - 1) return;
+      e.preventDefault();
+      var r = gc.getBoundingClientRect();
+      var shift = Math.round((-dx / (r.width - 54)) * span);
+      var s = Math.max(0, Math.min(len - 1 - span, gTouch.s + shift));
+      state.view = { s: s, e: s + span };
+      drawGraph();
+    }, { passive: false });
+    gc.addEventListener("touchend", function () {
+      if (gTouch && gTouch.moved) gcSuppressClick = true;
+      gTouch = null;
+    });
     window.addEventListener("resize", function () { drawGraph(); updateFooterVar(); });
   }
 
@@ -1424,6 +1464,12 @@
         if (!state.positions.length) { renderTimeline(); $("#tp-hist-summary").hidden = true; $("#tp-hist-bottom").hidden = true; toast(T("no_data", tpT('front.no_data')), "info"); return; }
         $("#tp-hist-download").disabled = false; $("#tp-hist-clear").disabled = false;
         renderSensorTabs();
+        // Movil: el panel tapa casi todo el mapa; con el recorrido cargado se
+        // pliega para verlo (se reabre con el tirador, history.css ≤767px).
+        if (window.matchMedia("(max-width: 767px)").matches) {
+          root.classList.add("tp-history--side-collapsed");
+          state.map.invalidateSize({ pan: false });
+        }
         buildRoute(); buildMarkers(); renderTimeline(); renderSummary(); setupGraphView(); updateLegend();
         ["geofences", "poi", "routes"].forEach(function (k) { if (state.display[k]) setOverlay(k, true); });
         if (state.routeGroup) state.map.fitBounds(state.routeGroup.getBounds(), { padding: [40, 40] });

@@ -641,6 +641,7 @@ button.tp-alerts__rule-toggle:hover {
   padding-left: 2px;
 }
 .tp-sched__cell {
+  touch-action: none;
   flex: 1 1 0;
   min-width: 6px;
   height: 30px;

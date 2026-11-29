@@ -30,6 +30,7 @@
 .tp-scope .tp-workspace--full {
   padding: 0;
   height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
   overflow: hidden;
 }
 
@@ -1432,6 +1433,7 @@ table.tp-lock-hist th {
   z-index: 8;
   min-width: 240px;
   max-height: 60vh;
+  max-height: 60dvh;
   overflow-y: auto;
   background: var(--surface-raised);
   border: 1px solid var(--border-default);
@@ -1907,7 +1909,102 @@ table.tp-lock-hist th {
   }
   .tp-live__filters-handle {
     display: flex;
+    width: 40px;
+    height: 64px;
   }
+
+  /* Ficha del vehiculo como hoja inferior: a 90vw por la derecha tapaba el
+     mapa y no se veia el vehiculo elegido. live.js deja el vehiculo centrado
+     en el hueco de arriba (centerOnSelectedNow). */
+  .tp-live__drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: min(58dvh, 560px);
+    border-radius: 16px 16px 0 0;
+    border-left: 0;
+    transform: translateY(100%);
+  }
+  .tp-live[data-drawer-open="true"] .tp-live__drawer {
+    transform: translateY(0);
+  }
+  /* Asa visual de hoja */
+  .tp-live__drawer-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 18px;
+    background: var(--surface-raised);
+  }
+  .tp-live__drawer-head::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 2px;
+    background: var(--border-strong, #cbd5e1);
+  }
+  .tp-live__drawer-body {
+    display: flex;
+    flex-direction: column;
+    padding: var(--sp-3);
+    padding-bottom: max(var(--sp-3), env(safe-area-inset-bottom, 0px));
+  }
+  /* Acciones primero: abajo quedaban tras ~800 px de esferas y widgets y
+     saltaban de sitio cuando terminaban de cargar los widgets. */
+  .tp-live__drawer-body > * {
+    order: 3;
+  }
+  .tp-live__drawer-body > .tp-drawer-vstate,
+  .tp-live__drawer-body > #tp-drawer-status-row {
+    order: 0;
+  }
+  .tp-live__drawer-body > .tp-drawer-actions {
+    order: 1;
+    margin-bottom: var(--sp-4);
+  }
+  .tp-live__drawer-body > .tp-dash {
+    order: 2;
+  }
+  .tp-dash__main .tp-dash__gauge {
+    max-width: 220px;
+    margin: 0 auto;
+  }
+  #tp-drawer-status-row {
+    margin-bottom: var(--sp-3);
+  }
+
+  /* Interruptores de capa plegados tras «Mostrar en el mapa» */
+  .tp-live__map-controls .tp-live__toggles-more {
+    display: inline-flex;
+  }
+  .tp-live__map-controls:not([data-toggles-open="true"]) .tp-live__toggle {
+    display: none;
+  }
+  .tp-live__map-controls[data-toggles-open="true"] .tp-live__toggles-more {
+    background: var(--brand-bg-subtle, rgba(46, 99, 217, 0.1));
+    color: var(--brand-primary, var(--brand-500));
+  }
+  .tp-live__map-controls {
+    max-height: calc(100% - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Con la hoja de la ficha abierta, los controles se quedan en el hueco
+     de arriba y el tirador de la lista no se pinta encima de la hoja. */
+  .tp-live[data-drawer-open="true"] .tp-live__map-controls {
+    max-height: calc(100% - min(58dvh, 560px) - 24px);
+  }
+  .tp-live[data-drawer-open="true"] .tp-live__filters-handle {
+    display: none;
+  }
+}
+.tp-live__toggles-more {
+  display: none;
 }
 
 /* ── Widget de combustible: gráfico de 24 h ─────────────────── */
@@ -2016,6 +2113,7 @@ table.tp-lock-hist th {
   overflow-x: hidden;
   overflow-y: auto;
   max-height: min(424px, 55vh);
+  max-height: min(424px, 55dvh);
   /* No estirar a todo el ancho: así el área de mapa libre a la derecha sigue
      siendo clicable, y cuando hay muchos widgets el contenedor se encoge y
      habilita el scroll horizontal. */

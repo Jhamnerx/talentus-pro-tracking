@@ -1328,6 +1328,7 @@ select.tp-input:disabled {
     "rail topbar"
     "rail workspace";
   height: 100vh;
+  height: 100dvh;
   background: var(--surface-app);
   color: var(--fg-primary);
 }

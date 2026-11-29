@@ -619,6 +619,7 @@
      propio alto (scroll interno con cabecera fija) y se llega bajando. */
   .tp-fleet__table-card {
     min-height: 75vh;
+    min-height: 75dvh;
   }
 }
 

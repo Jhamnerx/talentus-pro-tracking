@@ -1600,4 +1600,13 @@ return [
     'copied' => 'Copiado',
     'time_ago' => 'hace :time',
     'gprs_command_hint' => 'Envía un comando al equipo por GPRS o SMS.',
+    // Revisión móvil (28-nov-2026)
+    'map_visibility' => 'Mostrar en el mapa',
+    'list_view' => 'Lista',
+    'map_view' => 'Mapa',
+    'filters' => 'Filtros',
+    'hide_filters' => 'Ocultar filtros',
+    'alert_type_fuel_change' => 'Cambio de combustible',
+    'alert_type_ignition' => 'Encendido / apagado',
+    'alert_type_geofence_inout' => 'Entrada / salida de zona',
 ];

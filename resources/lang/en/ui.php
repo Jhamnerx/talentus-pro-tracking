@@ -1599,4 +1599,13 @@ return [
     'copied' => 'Copied',
     'time_ago' => ':time ago',
     'gprs_command_hint' => 'Send a command to the device over GPRS or SMS.',
+    // Revisión móvil (28-nov-2026)
+    'map_visibility' => 'Show on map',
+    'list_view' => 'List',
+    'map_view' => 'Map',
+    'filters' => 'Filters',
+    'hide_filters' => 'Hide filters',
+    'alert_type_fuel_change' => 'Fuel change',
+    'alert_type_ignition' => 'Ignition on / off',
+    'alert_type_geofence_inout' => 'Zone entry / exit',
 ];

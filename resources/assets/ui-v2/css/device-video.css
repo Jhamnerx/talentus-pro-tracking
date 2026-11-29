@@ -53,6 +53,7 @@
 .tp-dv__grid[data-count="1"] .tp-dv__cell {
   min-height: 0;
   max-height: 68vh;
+  max-height: 68dvh;
 }
 
 .tp-dv__cell iframe {
@@ -82,6 +83,7 @@
 
 .tp-dv__cell--player {
   max-height: 56vh;
+  max-height: 56dvh;
   border-radius: 0;
 }
 
@@ -126,6 +128,7 @@
 
 .tp-dv .tp-table-wrap {
   max-height: 40vh;
+  max-height: 40dvh;
   overflow: auto;
 }
 

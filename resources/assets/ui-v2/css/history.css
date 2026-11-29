@@ -5,6 +5,7 @@
 .tp-scope .tp-workspace--full {
   padding: 0;
   height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
   overflow: hidden;
 }
 .tp-history {
@@ -812,6 +813,7 @@
   z-index: 8;
   min-width: 200px;
   max-height: 60vh;
+  max-height: 60dvh;
   overflow-y: auto;
 }
 
@@ -1478,9 +1480,6 @@
   .tp-datepick__cals {
     grid-template-columns: 1fr;
   }
-  .tp-history__body {
-    grid-template-columns: 280px 1fr;
-  }
 }
 
 /* Tarjeta del timeline seleccionada (focus en el mapa) */
@@ -1791,3 +1790,56 @@
 .tp-htl__box .tp-hist-tl__row { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; padding: 2px 0; }
 .tp-htl__box .tp-hist-tl__row span { color: var(--fg-tertiary, #64748b); }
 .tp-hist-tl.tp-htl__it.is-selected { box-shadow: 0 0 0 2px var(--brand-600, #2563eb); border-color: var(--brand-600, #2563eb); border-left-color: var(--tc); }
+
+/* ── Móvil (≤767px) ───────────────────────────────────────────
+   Revisión móvil 28-nov-2026: el panel de 348 px tapaba casi todo el
+   mapa y el pie de gráfico/datos. Ahora el panel va arriba de borde a
+   borde con alto limitado (el mapa se ve debajo), se pliega solo al
+   cargar el recorrido (history.js) y se reabre con el tirador; el pie
+   ocupa todo el ancho con alto acotado. */
+@media (max-width: 767px) {
+  .tp-hist__side {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    max-height: min(62%, 520px);
+    border-radius: 14px;
+  }
+  .tp-history--side-collapsed .tp-hist__side {
+    transform: translateY(calc(-100% - 20px));
+  }
+  .tp-hist__side-handle {
+    top: 8px;
+    left: 8px;
+    width: 44px;
+    height: 44px;
+  }
+  .tp-history__summary {
+    top: 8px;
+    left: 60px;
+    right: 60px;
+  }
+  .tp-history--side-collapsed .tp-history__summary {
+    left: 60px;
+  }
+  .tp-history:not(.tp-history--side-collapsed) .tp-history__summary {
+    display: none;
+  }
+  .tp-history--pinned .tp-history__bottom,
+  .tp-history--pinned.tp-history--side-collapsed .tp-history__bottom {
+    left: 0;
+    border-left: 0;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+  }
+  .tp-history__bottom {
+    max-height: 42%;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* Con el panel abierto, el pie (detrás) no debe asomar por debajo */
+  .tp-history:not(.tp-history--side-collapsed) .tp-history__bottom {
+    display: none;
+  }
+}
