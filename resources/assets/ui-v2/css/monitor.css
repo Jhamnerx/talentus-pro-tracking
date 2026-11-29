@@ -6,6 +6,10 @@
   /* Dentro del workspace (como .tp-live): NUNCA absolute/inset:0 — eso
      ancla al viewport y tapa el rail y el topbar. */
   position: relative;
+  /* Encierra los z-index de Leaflet (panes 400+, controles 1000) de los
+     mini-mapas: sin esto tapan el menú de usuario y demás dropdowns del
+     topbar (z-index 30). */
+  isolation: isolate;
   height: 100%;
   display: flex;
   flex-direction: column;
