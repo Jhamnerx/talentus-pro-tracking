@@ -653,6 +653,21 @@ body.tp-app-body {
   .tp-topbar > [data-tpai-open] {
     display: none;
   }
+  /* Herramientas del mapa: anclado a la derecha del botón (style inline del
+     topbar) con 240 px de mínimo se abría en x<0. En móvil, de borde a borde
+     bajo el topbar. !important porque la posición viene en el atributo style. */
+  #tp-tools-menu {
+    position: fixed !important;
+    top: calc(var(--topbar-h) + 4px) !important;
+    left: 8px !important;
+    right: 8px !important;
+    min-width: 0;
+    max-width: none;
+    margin-top: 0;
+  }
+  #tp-tools-menu .tp-menu__item {
+    min-height: 44px;
+  }
 }
 
 /* ── Avisos del administrador (addon notification_popops) ────────────── */

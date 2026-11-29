@@ -197,6 +197,19 @@
         }
 
         sincroniza();
+
+        // Para pantallas que interceptan los enlaces del rail sin recargar
+        // (el mapa: Geocercas/POI/Rutas). En movil el rail superpuesto se
+        // quedaba abierto encima. No toca la preferencia guardada.
+        window.tpRail = {
+            closeIfOverlay: function () {
+                if (movil.matches && abierto()) {
+                    document.documentElement.setAttribute('data-rail', 'compact');
+                    sincroniza();
+                }
+            }
+        };
+
         // Ítems pendientes de migrar: avisan en vez de navegar.
         document.querySelectorAll('[data-rail-pending]').forEach(function (a) {
             a.addEventListener('click', function (e) {

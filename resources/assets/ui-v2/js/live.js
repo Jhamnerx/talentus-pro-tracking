@@ -4758,6 +4758,7 @@
         e.preventDefault();
         var panel = toPois ? "pois" : toZones ? "zones" : toRoutes ? "routes" : "objects";
         switchPanel(panel);
+        muestraListaEnMovil();
         try {
           history.replaceState(null, "", panel === "objects" ? "/ui/v2/live" : "/ui/v2/live?panel=" + panel);
         } catch (err) {}
@@ -4765,8 +4766,20 @@
     });
     try {
       var ip = new URLSearchParams(location.search).get("panel");
-      if (ip === "pois" || ip === "zones" || ip === "routes") switchPanel(ip);
+      if (ip === "pois" || ip === "zones" || ip === "routes") {
+        switchPanel(ip);
+        muestraListaEnMovil();
+      }
     } catch (e) {}
+
+    // En movil la lista va oculta sobre el mapa: si se elige Geocercas/POI/
+    // Rutas desde el menu hay que abrirla (y cerrar el menu superpuesto), o
+    // solo se ve el mapa. En escritorio no cambia nada.
+    function muestraListaEnMovil() {
+      if (!movilLista.matches) return;
+      if (window.tpRail) window.tpRail.closeIfOverlay();
+      abreLista();
+    }
   }
 
   function switchPanel(name) {
