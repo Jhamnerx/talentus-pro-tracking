@@ -514,7 +514,7 @@ return [
     'measured_of_fleet'                  => 'Medidos :medidos de :flota vehículos con kilometraje en el período.',
     'media_categories'                   => 'Categorías de medios',
     'min_after'                          => 'Min. después',
-    'monitor_grid_note'                  => 'Elige hasta :count vehículos — cada celda los sigue en vivo. El tamaño y la selección se recuerdan en este navegador.',
+    'monitor_grid_note'                  => 'Elige hasta :count vehículos — cada celda los sigue en vivo. El tamaño y la selección se guardan en tu cuenta.',
     'monthday_select'                    => 'Día del mes…',
     'movement_start'                     => 'Inicio de movimiento',
     'movement_status'                    => 'Estado de movimiento',

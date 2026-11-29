@@ -1246,6 +1246,7 @@ Route::group(['middleware' => ['auth'], 'prefix' => 'ui/v2', 'as' => 'ui.v2.'], 
 
         // Per-domain feeds
         Route::get('devices',        ['as' => 'api.devices',       'uses' => 'Ui\V2\DevicesController@liveData']);
+        Route::post('monitor/prefs', ['as' => 'api.monitor.prefs', 'uses' => 'Ui\V2\DevicesController@saveMonitorPrefs']);
         Route::get('fleet',          ['as' => 'api.fleet',         'uses' => 'Ui\V2\DevicesController@fleetData']);
         Route::get('dashboard',      ['as' => 'api.dashboard',     'uses' => 'Ui\V2\DashboardController@data']);
         Route::get('dashboard/options',  ['as' => 'api.dashboard.options',      'uses' => 'Ui\V2\DashboardController@options']);

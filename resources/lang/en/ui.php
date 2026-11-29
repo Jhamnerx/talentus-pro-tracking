@@ -513,7 +513,7 @@ return [
     'measured_of_fleet'                  => 'Measured :medidos of :flota vehicles with mileage in the period.',
     'media_categories'                   => 'Media categories',
     'min_after'                          => 'Min. after',
-    'monitor_grid_note'                  => 'Pick up to :count vehicles — each cell follows them live. The size and the selection are remembered in this browser.',
+    'monitor_grid_note'                  => 'Pick up to :count vehicles — each cell follows them live. The size and the selection are saved to your account.',
     'monthday_select'                    => 'Day of the month…',
     'movement_start'                     => 'Movement start',
     'movement_status'                    => 'Movement status',

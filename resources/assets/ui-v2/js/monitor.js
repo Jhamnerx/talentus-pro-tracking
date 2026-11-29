@@ -3,8 +3,8 @@
  * -----------------------------------------------------
  * Cuadricula de mini-mapas a elegir (de 2 a 32 celdas); cada
  * celda sigue en vivo a un vehículo elegido con el selector
- * agrupado (grupo → devices con estado + icono). El tamaño y
- * la selección persisten en localStorage.
+ * agrupado (grupo → devices con estado + icono). El tamaño, las
+ * capas y la selección se guardan por usuario (users.settings).
  * Reusa el feed de Live (api.devices + api.devices.updates).
  * ===================================================== */
 (function () {
@@ -67,30 +67,114 @@
     // que ayudan, y quien las quiera las deja encendidas (se recuerdan).
     capas: { zones: false, pois: false, routes: false, tails: false },
   };
-  try {
-    var capasGuardadas = JSON.parse(localStorage.getItem(LS_CAPAS) || "null");
-    if (capasGuardadas && typeof capasGuardadas === "object") {
-      state.capas.zones = !!capasGuardadas.zones;
-      state.capas.pois = !!capasGuardadas.pois;
-      state.capas.routes = !!capasGuardadas.routes;
-      state.capas.tails = !!capasGuardadas.tails;
+  /* ----- persistencia -----
+     La seleccion sigue al usuario: se guarda en users.settings (ui_monitor)
+     y llega ya pintada en #tp-monitor-prefs. localStorage solo queda para la
+     cuenta demo (compartida, el servidor no guarda) y para migrar, una vez,
+     lo que se habia guardado en este navegador antes del cambio. */
+  var PERSIST = root.getAttribute("data-prefs-persist") === "1";
+  var PREFS_URL = root.getAttribute("data-prefs-url");
+  var prefsServidor = (function () {
+    try {
+      var p = JSON.parse(document.getElementById("tp-monitor-prefs").textContent);
+      return p && typeof p === "object" ? p : null;
+    } catch (e) {
+      return null;
     }
-  } catch (e) {}
-  try {
-    state.slots = JSON.parse(localStorage.getItem(LS_KEY) || "[]") || [];
-  } catch (e) {
-    state.slots = [];
+  })();
+
+  function leeLocal() {
+    var r = { slots: null, size: null, layers: null };
+    try { r.layers = JSON.parse(localStorage.getItem(LS_CAPAS) || "null"); } catch (e) {}
+    try { r.slots = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {}
+    try { r.size = parseInt(localStorage.getItem(LS_TAM), 10); } catch (e) {}
+    return r;
   }
+  function borraLocal() {
+    try {
+      localStorage.removeItem(LS_KEY);
+      localStorage.removeItem(LS_TAM);
+      localStorage.removeItem(LS_CAPAS);
+    } catch (e) {}
+  }
+
+  var local = prefsServidor && PERSIST ? null : leeLocal();
+  var inicial = prefsServidor && PERSIST ? prefsServidor : local;
+  // Primera visita tras el cambio: lo que habia en este navegador se sube.
+  var migrar = PERSIST && !prefsServidor && !!(local && (Array.isArray(local.slots) || local.layers || local.size));
+  // Ya en el servidor: lo viejo del navegador sobra (y otro usuario del mismo
+  // navegador lo heredaria en su primera visita).
+  if (PERSIST && prefsServidor) borraLocal();
+
+  var capasGuardadas = inicial && inicial.layers;
+  if (capasGuardadas && typeof capasGuardadas === "object") {
+    state.capas.zones = !!capasGuardadas.zones;
+    state.capas.pois = !!capasGuardadas.pois;
+    state.capas.routes = !!capasGuardadas.routes;
+    state.capas.tails = !!capasGuardadas.tails;
+  }
+  state.slots = (inicial && Array.isArray(inicial.slots) ? inicial.slots : []).map(function (v) {
+    var n = parseInt(v, 10);
+    return n > 0 ? n : null;
+  });
   // El array se guarda SIEMPRE con 32 huecos aunque se vean menos: al
   // encoger, los vehiculos de las celdas que se ocultan no se pierden y
   // vuelven tal cual si se agranda otra vez.
   while (state.slots.length < MAX_SLOTS) state.slots.push(null);
   state.slots = state.slots.slice(0, MAX_SLOTS);
 
-  try {
-    var tamGuardado = parseInt(localStorage.getItem(LS_TAM), 10);
-    if (layoutDe(tamGuardado)) state.size = tamGuardado;
-  } catch (e) {}
+  var tamGuardado = inicial ? parseInt(inicial.size, 10) : NaN;
+  if (layoutDe(tamGuardado)) state.size = tamGuardado;
+
+  /* Un solo POST con todo (celdas + tamaño + capas), agrupando los cambios
+     seguidos; si se sale de la pagina con algo pendiente, va con keepalive. */
+  var guardaTimer = null;
+  function payload() {
+    return JSON.stringify({ slots: state.slots, size: state.size, layers: state.capas });
+  }
+  function enviaPrefs(keepalive) {
+    if (guardaTimer) { clearTimeout(guardaTimer); guardaTimer = null; }
+    var csrf = (window.Talentus && window.Talentus.csrf) ||
+      (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+    try {
+      return fetch(PREFS_URL, {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: !!keepalive,
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRF-TOKEN": csrf,
+        },
+        body: payload(),
+      }).then(function (r) {
+        return r.ok;
+      }).catch(function () {
+        return false;
+      });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+  function persiste() {
+    if (!PERSIST) {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify(state.slots));
+        localStorage.setItem(LS_TAM, String(state.size));
+        localStorage.setItem(LS_CAPAS, JSON.stringify(state.capas));
+      } catch (e) {}
+      return;
+    }
+    if (guardaTimer) clearTimeout(guardaTimer);
+    guardaTimer = setTimeout(function () { enviaPrefs(false); }, 400);
+  }
+  window.addEventListener("pagehide", function () {
+    if (guardaTimer) enviaPrefs(true);
+  });
+  if (migrar) {
+    enviaPrefs(false).then(function (ok) { if (ok) borraLocal(); });
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -102,7 +186,7 @@
     return p.charAt(0) === "/" ? p : "/" + p;
   }
   function save() {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state.slots)); } catch (e) {}
+    persiste();
   }
 
   /* ----- estado del device (mismas claves que Live) ----- */
@@ -468,7 +552,7 @@
   }
 
   function guardaCapas() {
-    try { localStorage.setItem(LS_CAPAS, JSON.stringify(state.capas)); } catch (e) {}
+    persiste();
   }
 
   function renderAll() {
@@ -500,7 +584,7 @@
     if (!layoutDe(n) || n === state.size) return;
 
     state.size = n;
-    try { localStorage.setItem(LS_TAM, String(n)); } catch (e) {}
+    persiste();
 
     pintaSelectorTam();
     aplicaColumnas();

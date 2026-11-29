@@ -14,9 +14,12 @@
     <div class="tp-mon" id="tp-monitor" data-devices-url="{{ route('ui.v2.api.devices') }}"
         data-updates-url="{{ route('ui.v2.api.devices.updates') }}"
         data-zones-url="{{ route('ui.v2.api.zones') }}" data-pois-url="{{ route('ui.v2.api.pois') }}"
-        data-routes-url="{{ route('ui.v2.api.routes') }}">
+        data-routes-url="{{ route('ui.v2.api.routes') }}"
+        data-prefs-url="{{ route('ui.v2.api.monitor.prefs') }}"
+        data-prefs-persist="{{ $monitorPersist ? '1' : '0' }}" data-user-id="{{ Auth::id() }}">
 
         <script type="application/json" id="tp-monitor-map-config">@json($mapConfig)</script>
+        <script type="application/json" id="tp-monitor-prefs">@json($monitorPrefs)</script>
 
         {{-- Cabecera común (QA V1): icono en cuadro + título de 18 px. --}}
         <header class="tp-mon__head">

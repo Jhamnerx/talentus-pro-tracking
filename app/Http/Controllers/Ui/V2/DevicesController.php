@@ -169,9 +169,86 @@ class DevicesController extends BaseController
         }
 
         return \Illuminate\Support\Facades\View::make('ui.v2.pages.monitor', [
-            'pageTitle' => trans('ui.group_monitor'),
-            'mapConfig' => $this->buildMapConfig(),
+            'pageTitle'      => trans('ui.group_monitor'),
+            'mapConfig'      => $this->buildMapConfig(),
+            // La seleccion sigue al usuario (users.settings), no al navegador.
+            // La cuenta demo es compartida: ahi se queda en localStorage.
+            'monitorPrefs'   => $this->readMonitorPrefs(),
+            'monitorPersist' => ! isDemoUser(),
         ]);
+    }
+
+    /** Clave en users.settings con la seleccion del Monitoreo de grupo. */
+    private const MONITOR_PREFS_KEY = 'ui_monitor';
+    private const MONITOR_MAX_SLOTS = 32;
+    private const MONITOR_SIZES     = [2, 4, 6, 9, 12, 16, 24, 32];
+    private const MONITOR_LAYERS    = ['zones', 'pois', 'routes', 'tails'];
+
+    /**
+     * Guarda la seleccion del Monitoreo de grupo: celdas (32 huecos con id de
+     * device o null), tamaño de la grilla y capas encendidas.
+     */
+    public function saveMonitorPrefs(Request $request): JsonResponse
+    {
+        if (! $this->user->perm('devices', 'view')) {
+            return response()->json(['ok' => false], 403);
+        }
+
+        if (isDemoUser()) {
+            return response()->json(['ok' => true, 'demo' => true]);
+        }
+
+        $prefs = $this->normalizeMonitorPrefs((array) $request->json()->all());
+
+        // Guardar una preferencia de pantalla no es un cambio de la cuenta:
+        // sin pausar ChangeLogs, cada clic en la grilla dejaria un registro.
+        $class  = get_class($this->user);
+        $paused = $class::$logPaused;
+        $class::$logPaused = true;
+        try {
+            $this->user->setSettings(self::MONITOR_PREFS_KEY, $prefs, false);
+        } finally {
+            $class::$logPaused = $paused;
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function readMonitorPrefs(): ?array
+    {
+        $prefs = $this->user->getSettings(self::MONITOR_PREFS_KEY, false);
+
+        return is_array($prefs) ? $this->normalizeMonitorPrefs($prefs) : null;
+    }
+
+    private function normalizeMonitorPrefs(array $raw): array
+    {
+        $slots = [];
+        $seen  = [];
+        foreach (array_slice(array_values((array) ($raw['slots'] ?? [])), 0, self::MONITOR_MAX_SLOTS) as $id) {
+            $id = is_numeric($id) ? (int) $id : 0;
+            // Un vehiculo en una sola celda (igual que el selector del JS).
+            if ($id > 0 && ! isset($seen[$id])) {
+                $seen[$id] = true;
+                $slots[] = $id;
+            } else {
+                $slots[] = null;
+            }
+        }
+        $slots = array_pad($slots, self::MONITOR_MAX_SLOTS, null);
+
+        $size = (int) ($raw['size'] ?? 0);
+
+        $layers = [];
+        foreach (self::MONITOR_LAYERS as $k) {
+            $layers[$k] = ! empty($raw['layers'][$k]);
+        }
+
+        return [
+            'slots'  => $slots,
+            'size'   => in_array($size, self::MONITOR_SIZES, true) ? $size : null,
+            'layers' => $layers,
+        ];
     }
 
     /**
