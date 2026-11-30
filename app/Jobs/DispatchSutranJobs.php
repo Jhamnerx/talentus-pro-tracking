@@ -10,7 +10,6 @@ use CustomFacades\Repositories\UserRepo;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Support\Facades\Log;
 
 
 class DispatchSutranJobs implements ShouldQueue
@@ -22,22 +21,15 @@ class DispatchSutranJobs implements ShouldQueue
     public function handle()
     {
         $users = UserRepo::getActiveServiceManagers(1, 'sutran');
-        Log::channel('sutran')->info('Iniciando dispatch de jobs Sutran', ['user_count' => $users->count()]);
 
         foreach ($users as $user) {
             // Cada usuario se aisla: si uno falla, los demas se siguen despachando.
             try {
                 $this->dispatchForUser($user);
             } catch (\Throwable $e) {
-                Log::channel('sutran')->error('Error despachando jobs Sutran, se continua con el resto de usuarios', [
-                    'user_id' => $user->id,
-                    'message' => $e->getMessage(),
-                    'file'    => $e->getFile() . ':' . $e->getLine(),
-                ]);
+                report($e);
             }
         }
-
-        Log::channel('sutran')->info('Dispatch de jobs Sutran finalizado');
     }
 
     protected function dispatchForUser($user)
@@ -54,14 +46,12 @@ class DispatchSutranJobs implements ShouldQueue
             ->toArray();
 
         if (empty($plates)) {
-            Log::channel('sutran')->info('Sin placas para usuario: ' . $user->id . '. Job omitido.');
             return;
         }
 
         $service = $user->services['sutran'] ?? null;
 
         if (empty($service['token'])) {
-            Log::channel('sutran')->warning('Servicio Sutran sin token para usuario: ' . $user->id . '. Job omitido.');
             return;
         }
 
@@ -87,11 +77,5 @@ class DispatchSutranJobs implements ShouldQueue
                 );
                 $batches++;
             }, 'id');
-
-        Log::channel('sutran')->info('Jobs Sutran despachados', [
-            'user_id' => $user->id,
-            'plates'  => count($plates),
-            'batches' => $batches,
-        ]);
     }
 }

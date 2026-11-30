@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use Illuminate\Bus\Queueable;
 use Tobuli\Entities\Osinergmin;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Queue\SerializesModels;
 use CustomFacades\Repositories\UserRepo;
 use Illuminate\Queue\InteractsWithQueue;
@@ -20,7 +19,6 @@ class DispatchOsinergminJobs implements ShouldQueue
     public function handle()
     {
         $users = UserRepo::getActiveServiceManagers(1, 'osinergmin');
-        Log::channel('osinergmin')->info('Iniciando dispatch de jobs Osinergmin', ['user_count' => $users->count()]);
 
         foreach ($users as $user) {
             $plates = $user->devices()->where('osinergmin', 1)->get()->pluck('plate_number')->map(function ($plate) {
@@ -28,7 +26,6 @@ class DispatchOsinergminJobs implements ShouldQueue
             })->toArray();
 
             if (empty($plates)) {
-                Log::channel('osinergmin')->info('Sin placas para usuario: ' . $user->id . '. Job omitido.');
                 continue;
             }
 

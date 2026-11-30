@@ -97,72 +97,9 @@ return [
             'driver' => 'bugsnag',
         ],
 
-        'osinergmin' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/osinergmin.log'),
-            'level' => 'info',
-            'days' => 3,
-        ],
-
-        'sutran' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/sutran.log'),
-            'level' => 'info',
-            'days' => 3,
-        ],
-
-        'comsatel' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/comsatel.log'),
-            'level' => 'info',
-            'days' => 3,
-        ],
-
-        'mininter' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/mininter.log'),
-            'level' => 'info',
-            'days' => 3,
-        ],
-
-        'wisetrack' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/wisetrack.log'),
-            'level' => 'info',
-            'days' => 3,
-        ],
-
-        'sidersales' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/sidersales.log'),
-            'level' => 'info',
-            'days' => 7,
-        ],
-
-        'unigis' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/unigis.log'),
-            'level' => 'info',
-            'days' => 7,
-        ],
-
-        'securitas' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/securitas.log'),
-            'level' => 'info',
-            'days' => 7,
-        ],
-
         'command_rules' => [
             'driver' => 'daily',
             'path' => storage_path('logs/command_rules.log'),
-            'level' => 'info',
-            'days' => 7,
-        ],
-
-        'epscenter' => [
-            'driver' => 'daily',
-            'path' => storage_path('logs/epscenter.log'),
             'level' => 'info',
             'days' => 7,
         ],
