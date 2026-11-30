@@ -574,7 +574,8 @@
       body = '<div class="tp-picklist__grid">' + items.map(function (it) { return picklistItemHtml(it); }).join("") + "</div>";
     }
     return (
-      '<div class="tp-picklist' + (grouped ? " tp-picklist--grouped" : "") + '" id="' + id + '">' +
+      '<div class="tp-picklist' + (grouped ? " tp-picklist--grouped" : "") +
+      (opts.wrap ? " tp-picklist--wrap" : "") + '" id="' + id + '">' +
       '<div class="tp-picklist__bar">' +
       (searchable
         ? '<input type="search" class="tp-input tp-input--sm tp-picklist__search" placeholder="' + tpT('ui.search_ellipsis') + '">'
@@ -1541,6 +1542,7 @@
         if (!cur) return;
         var tmp = document.createElement("div");
         tmp.innerHTML = picklistHtml(id, items, {
+          wrap: true,
           empty: selectedDeviceIds(dlg).length
             ? tpT('ui.no_items')
             : tpT('ui.select_vehicles_first'),

@@ -576,6 +576,23 @@ button.tp-alerts__rule-toggle:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Textos largos (eventos personalizados): nombre completo en varias
+   lineas, como el legacy, en vez de cortarlo con puntos suspensivos. */
+.tp-picklist--wrap .tp-picklist__grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.tp-picklist--wrap .tp-picklist__item {
+  align-items: flex-start;
+}
+.tp-picklist--wrap .tp-picklist__item input {
+  margin-top: 2px;
+}
+.tp-picklist--wrap .tp-picklist__item span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
 
 /* schedule week grid (7 días × 96 franjas de 15 min) — celdas grandes que
    llenan el ancho, filas altas, tooltip de hora. */
