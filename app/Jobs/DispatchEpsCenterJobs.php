@@ -8,7 +8,6 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use CustomFacades\Repositories\UserRepo;
 
@@ -26,7 +25,6 @@ class DispatchEpsCenterJobs implements ShouldQueue
 
         $pending = Queue::size($queueName);
         if ($pending > 0) {
-            Log::channel('epscenter')->info("DispatchEpsCenterJobs omitido: {$pending} jobs aún en cola.");
             return;
         }
 
@@ -43,8 +41,6 @@ class DispatchEpsCenterJobs implements ShouldQueue
             $userId  = $user->id;
             break;
         }
-
-        Log::channel('epscenter')->info('Despachando lote EPS Center', ['total_records' => $totalRecords]);
 
         SendDataEpsCenter::dispatch(0, 500, self::URL, $service, [], $userId);
     }

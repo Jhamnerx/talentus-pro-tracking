@@ -2,20 +2,23 @@
 
 namespace App\Jobs;
 
-use App\Services\LogService;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 use Tobuli\Entities\EpsCenter;
+use Tobuli\Services\Integrations\IntegrationReporter;
 
 class SendDataEpsCenter implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    /** 4xx que se reintentan (429 se trata aparte). */
+    const RETRY_4XX = [401, 403, 408];
 
     public $tries   = 3;
     public $timeout = 120;
@@ -26,7 +29,6 @@ class SendDataEpsCenter implements ShouldQueue
     protected $service;
     protected $imeis;
     protected $userId;
-    protected $logService;
 
     public function __construct(int $offset, int $batchSize, string $url, array $service = [], array $imeis = [], ?int $userId = null)
     {
@@ -41,157 +43,98 @@ class SendDataEpsCenter implements ShouldQueue
 
     public function handle()
     {
-        $this->logService = app(LogService::class);
-        $this->logService->setUserId($this->userId);
-
-        $query = EpsCenter::whereNotNull('id_transporte');
-
-        $registros = $query->offset($this->offset)
+        $registros = EpsCenter::whereNotNull('id_transporte')
+            ->offset($this->offset)
             ->limit($this->batchSize)
             ->get();
 
-        // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
-        // del servidor; por IPv6 responden 403 o cortan la conexion.
-        $client = new Client(['verify' => false, 'force_ip_resolve' => 'v4']);
+        $r = new IntegrationReporter('epscenter', $this->userId);
+
+        // IPv4 forzado (autorizan por IP) y timeouts explícitos.
+        $client = new Client(['verify' => false, 'connect_timeout' => 10, 'timeout' => 20, 'force_ip_resolve' => 'v4']);
+
+        $enviados = [];
 
         foreach ($registros as $registro) {
-            $rateLimited = $this->enviarRegistro($client, $registro);
+            $params = [
+                'id_empresa'    => $registro->id_empresa,
+                'id_transporte' => $registro->id_transporte,
+                'telefono'      => $registro->telefono,
+                'latitud'       => $registro->latitud,
+                'longitud'      => $registro->longitud,
+                'fecha'         => $registro->fecha,
+                'hora'          => $registro->hora,
+                'velocidad'     => $registro->velocidad,
+                'bateria'       => $registro->bateria,
+                'mensaje'       => $registro->mensaje,
+            ];
 
-            if ($rateLimited) {
-                Log::channel('epscenter')->warning('Rate limit alcanzado (429), reencolar en 60s');
+            $enviados[] = $params;
+            $resultado = $this->enviarRegistro($client, $registro, $params, $r);
+
+            if ($resultado === 'rate_limit') {
+                $r->request($enviados)->flush();
                 $this->release(60);
                 return;
             }
+
+            if ($resultado === 'sin_conexion') {
+                break;
+            }
         }
+
+        $r->request($enviados)->flush();
     }
 
-    /**
-     * @return bool  true si se recibió 429 (rate limited), false en caso contrario
-     */
-    protected function enviarRegistro(Client $client, EpsCenter $registro): bool
+    /** @return string ok | rate_limit | sin_conexion */
+    protected function enviarRegistro(Client $client, EpsCenter $registro, array $params, IntegrationReporter $r): string
     {
-        $params = [
-            'id_empresa'    => $registro->id_empresa,
-            'id_transporte' => $registro->id_transporte,
-            'telefono'      => $registro->telefono,
-            'latitud'       => $registro->latitud,
-            'longitud'      => $registro->longitud,
-            'fecha'         => $registro->fecha,
-            'hora'          => $registro->hora,
-            'velocidad'     => $registro->velocidad,
-            'bateria'       => $registro->bateria,
-            'mensaje'       => $registro->mensaje,
-        ];
+        $placa = (string) $registro->id_transporte;
 
         try {
             $response = $client->request('POST', $this->url, [
                 'query'   => $params,
-                'body'    => '',  // La API requiere body (aunque vacío) en POST
-                'headers' => [
-                    'Accept' => 'application/json',
-                ],
+                'body'    => '',  // la API exige body (aunque vacío) en POST
+                'headers' => ['Accept' => 'application/json'],
             ]);
 
             $status = $response->getStatusCode();
+            $r->response($status, (string) $response->getBody());
 
             if ($status === 200 || $status === 201) {
-                if (!empty($this->service['logs'])) {
-                    $this->logService->logToDatabase(
-                        'EpsCenter',
-                        $registro->id_transporte,
-                        'success',
-                        $params,
-                        ['status' => $status, 'message' => 'Registro exitoso.'],
-                        [],
-                        $registro->fecha . ' ' . $registro->hora,
-                        $registro->id_transporte
-                    );
-                }
-
-                Log::channel('epscenter')->info('Registro EPS Center enviado correctamente', [
-                    'device_id'     => $registro->device_id,
-                    'id_transporte' => $registro->id_transporte,
-                    'fecha'         => $registro->fecha,
-                    'hora'          => $registro->hora,
-                    'status'        => $status,
-                ]);
-
                 $registro->delete();
-
-                return false;
+                $r->sent($registro->device_id, $placa);
             } else {
-                if (!empty($this->service['logs'])) {
-                    $this->logService->logToDatabase(
-                        'EpsCenter',
-                        $registro->id_transporte,
-                        'error',
-                        $params,
-                        ['status' => $status, 'message' => 'Respuesta inesperada'],
-                        [],
-                        $registro->fecha . ' ' . $registro->hora,
-                        $registro->id_transporte
-                    );
-                }
-
-                Log::channel('epscenter')->warning('Respuesta inesperada de EPS Center', [
-                    'device_id' => $registro->device_id,
-                    'status'    => $status,
-                    'body'      => (string) $response->getBody(),
-                ]);
-
-                return false;
+                $r->failed($registro->device_id, $placa, 'Respuesta inesperada de EPS Center: HTTP ' . $status);
             }
+
+            return 'ok';
         } catch (RequestException $e) {
-            if ($e->hasResponse()) {
-                $status = $e->getResponse()->getStatusCode();
-
-                if ($status === 429) {
-                    return true; // rate limited — detener batch
-                }
-
-                $body = (string) $e->getResponse()->getBody();
-
-                if (!empty($this->service['logs'])) {
-                    $this->logService->logToDatabase(
-                        'EpsCenter',
-                        $registro->id_transporte,
-                        'error',
-                        $params,
-                        ['status' => $status, 'message' => $body],
-                        [],
-                        $registro->fecha . ' ' . $registro->hora,
-                        $registro->id_transporte
-                    );
-                }
-
-                Log::channel('epscenter')->error('Error al enviar registro a EPS Center', [
-                    'device_id' => $registro->device_id,
-                    'status'    => $status,
-                    'response'  => $body,
-                ]);
-            } else {
-                $errorMsg = $e->getMessage();
-
-                if (!empty($this->service['logs'])) {
-                    $this->logService->logToDatabase(
-                        'EpsCenter',
-                        $registro->id_transporte,
-                        'error',
-                        $params,
-                        ['message' => $errorMsg],
-                        [],
-                        $registro->fecha . ' ' . $registro->hora,
-                        $registro->id_transporte
-                    );
-                }
-
-                Log::channel('epscenter')->error('Error al enviar registro a EPS Center', [
-                    'device_id' => $registro->device_id,
-                    'error'     => $errorMsg,
-                ]);
+            if (! $e->hasResponse()) {
+                $r->failed($registro->device_id, $placa, 'Sin respuesta de EPS Center: ' . $e->getMessage());
+                return 'sin_conexion';
             }
 
-            return false;
+            $code = $e->getResponse()->getStatusCode();
+            $body = (string) $e->getResponse()->getBody();
+            $r->response($code, $body);
+
+            if ($code === 429) {
+                $r->failed($registro->device_id, $placa, 'EPS Center: límite de peticiones (429)');
+                return 'rate_limit';
+            }
+
+            if ($code >= 400 && $code < 500 && ! in_array($code, self::RETRY_4XX, true)) {
+                $registro->delete();
+                $r->discarded($registro->device_id, $placa, 'EPS Center HTTP ' . $code . ': ' . mb_substr($body, 0, 150));
+            } else {
+                $r->failed($registro->device_id, $placa, 'EPS Center HTTP ' . $code);
+            }
+
+            return 'ok';
+        } catch (TransferException $e) {
+            $r->failed($registro->device_id, $placa, 'Sin respuesta de EPS Center: ' . $e->getMessage());
+            return 'sin_conexion';
         }
     }
 }
