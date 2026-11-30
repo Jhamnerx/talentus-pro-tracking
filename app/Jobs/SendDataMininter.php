@@ -40,7 +40,8 @@ class SendDataMininter implements ShouldQueue
 
     public function handle()
     {
-        $tramas = Mininter::offset($this->offset)
+        $tramas = Mininter::orderBy('id')
+            ->offset($this->offset)
             ->limit($this->batchSize)
             ->whereNull('status')
             ->with('device', 'device.users')
@@ -124,6 +125,8 @@ class SendDataMininter implements ShouldQueue
             'fulfilled'   => function ($response, $id) use ($payloads, $devices, $r, &$borrar) {
                 $code = $response->getStatusCode();
                 $borrar[] = $id;
+
+                $r->response($code);
 
                 if ($code == 201) {
                     $r->sent($devices[$id] ?? null, $payloads[$id]['placa']);

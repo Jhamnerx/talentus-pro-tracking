@@ -83,9 +83,18 @@ class SendDataSutranBatch implements ShouldQueue
 
         $locales->flush();
 
+        $token = $this->service['token'] ?? null;
+
+        if (empty($token) && $tramas) {
+            (new IntegrationReporter('mtc', $this->userId))
+                ->failed(null, null, 'Usuario sin token SUTRAN configurado, envío omitido', 0)
+                ->flush();
+            return;
+        }
+
         // Máximo 150 tramas por petición según la documentación
         foreach (array_chunk($tramas, 150) as $grupo) {
-            $this->enviarTramas($grupo, $this->service['token']);
+            $this->enviarTramas($grupo, $token);
         }
     }
 
@@ -118,8 +127,18 @@ class SendDataSutranBatch implements ShouldQueue
         } catch (RequestException $e) {
             if ($e->hasResponse()) {
                 $code = $e->getResponse()->getStatusCode();
-                $r->response($code, (string) $e->getResponse()->getBody());
-                $this->fallaLote($r, $tramas, 'SUTRAN respondió HTTP ' . $code);
+                $body = (string) $e->getResponse()->getBody();
+                $r->response($code, $body);
+
+                // 4xx de contenido: SUTRAN no aceptó el lote y reenviarlo daría lo mismo
+                if ($code >= 400 && $code < 500 && ! in_array($code, [401, 403, 408, 429], true)) {
+                    foreach ($tramas as $trama) {
+                        $r->discarded($this->devices[$trama['id']] ?? null, $trama['plate'], 'SUTRAN HTTP ' . $code . ': ' . mb_substr($body, 0, 150));
+                    }
+                    Sutran::destroy(array_column($tramas, 'id'));
+                } else {
+                    $this->fallaLote($r, $tramas, 'SUTRAN respondió HTTP ' . $code);
+                }
             } else {
                 $this->fallaLote($r, $tramas, 'Sin respuesta de SUTRAN: ' . $e->getMessage());
             }

@@ -33,7 +33,7 @@ class IntegrationReporter
     private const MAX_DETAILS = 100;
 
     /** Claves que nunca se guardan en claro en `request`. */
-    private const SECRET_KEYS = '/token|password|pass|api_?key|authorization|secret/i';
+    private const SECRET_KEYS = '/token|password|pass|api_?key|authorization|secret|idmunicipalidad/i';
 
     private string $integration;
     private ?int $userId;
@@ -45,6 +45,8 @@ class IntegrationReporter
     private int $accepted = 0;
     private int $rejected = 0;
     private int $failed = 0;
+    /** Llamadas a failed(), aunque sean con $n = 0 (fallo sin tramas). */
+    private int $failures = 0;
     private ?string $firstError = null;
     private array $details = [];
     private array $plates = [];
@@ -113,6 +115,7 @@ class IntegrationReporter
     {
         $reason = mb_substr($reason, 0, 255);
         $this->failed += $n;
+        $this->failures++;
 
         $d = &$this->touch($deviceId, $plate);
         $d['errors'] += $n;
@@ -129,8 +132,14 @@ class IntegrationReporter
             return;
         }
 
+        // Por separado: si falla el log no se pierden las stats, y viceversa
         try {
             $this->writeLog();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        try {
             $this->writeStats();
         } catch (\Throwable $e) {
             report($e);
@@ -141,15 +150,17 @@ class IntegrationReporter
 
     public function status(): string
     {
-        if ($this->failed && ! $this->accepted && ! $this->rejected) {
+        $fallo = $this->failed || $this->failures;
+
+        if ($fallo && ! $this->accepted && ! $this->rejected) {
             return 'error';
         }
 
-        if ($this->rejected && ! $this->accepted && ! $this->failed) {
+        if ($this->rejected && ! $this->accepted && ! $fallo) {
             return 'rejected';
         }
 
-        if (! $this->rejected && ! $this->failed) {
+        if (! $this->rejected && ! $fallo) {
             return 'success';
         }
 
@@ -164,7 +175,7 @@ class IntegrationReporter
             'service_name' => self::SERVICE_NAMES[$this->integration] ?? $this->integration,
             'method'       => 'POST',
             'date'         => now()->format('Y-m-d H:i:s'),
-            'plate_number' => count($plates) === 1 ? $plates[0] : count($plates) . ' placas',
+            'plate_number' => count($plates) === 1 ? $plates[0] : (count($plates) ? count($plates) . ' placas' : '-'),
             'imei'         => null,
             'user_id'      => $this->userId,
             'request'      => json_encode($this->request, JSON_UNESCAPED_UNICODE),
@@ -250,7 +261,7 @@ class IntegrationReporter
         $this->firstError = $this->firstError ?? $reason;
 
         if (count($this->details) < self::MAX_DETAILS) {
-            $this->details[] = ['tipo' => $tipo, 'placa' => $plate, 'motivo' => $reason];
+            $this->details[] = ['tipo' => $tipo, 'placa' => $plate, 'motivo' => mb_substr($reason, 0, 150)];
         }
     }
 
@@ -259,7 +270,7 @@ class IntegrationReporter
         $this->request = [];
         $this->httpCode = null;
         $this->response = null;
-        $this->accepted = $this->rejected = $this->failed = 0;
+        $this->accepted = $this->rejected = $this->failed = $this->failures = 0;
         $this->firstError = null;
         $this->details = [];
         $this->plates = [];

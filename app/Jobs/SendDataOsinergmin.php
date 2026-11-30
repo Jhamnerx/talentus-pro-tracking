@@ -306,7 +306,8 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
         $this->reporter->response($status, $body);
 
-        if ($status == 422) {
+        // 400/422 = rechazo por contenido: se aísla la trama culpable
+        if ($status == 422 || $status == 400) {
             $this->aislarTramaRechazada($client, $tramas, $body);
             return;
         }
@@ -327,7 +328,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         if ($this->poison >= self::MAX_POISON) {
             // Ya no parece una fila puntual sino el token, la IP o el contrato:
             // se corta para no borrar tramas buenas.
-            $this->fallaLote($tramas, 'Demasiados 422 seguidos (token, IP o contrato); no se descarta más');
+            $this->fallaLote($tramas, 'Demasiados rechazos seguidos (token, IP o contrato); no se descarta más');
             return;
         }
 
@@ -338,7 +339,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
             $this->reporter->discarded(
                 $this->deviceOf($trama),
                 $trama['plate'],
-                'Rechazada por PMGO (422): ' . mb_substr($body, 0, 150)
+                'Rechazada por PMGO: ' . mb_substr($body, 0, 150)
             );
 
             $ids = $this->rowIds([$trama['uuid']]);
@@ -351,6 +352,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         }
 
         if (microtime(true) >= $this->deadline) {
+            $this->fallaLote($tramas, 'Tiempo agotado aislando la trama rechazada; se reintentará');
             return;
         }
 
