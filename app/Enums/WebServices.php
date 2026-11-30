@@ -11,6 +11,8 @@ class WebServices
     const WISETRACK = "Wisetrack";
     const SIDERSALES = "Sidersales";
     const EPS_CENTER = "EpsCenter";
+    const UNIGIS = "Unigis";
+    const SECURITAS = "Securitas";
 
     public static function labels(string $service): string
     {
@@ -22,6 +24,8 @@ class WebServices
             self::WISETRACK => "🚚 Wisetrack",
             self::SIDERSALES => "🏗️ Sidersales (Gerdau)",
             self::EPS_CENTER => "📍 EPS Center",
+            self::UNIGIS => "🧭 Unigis",
+            self::SECURITAS => "🛡️ Securitas",
             default => "Unknown Service",
         };
     }

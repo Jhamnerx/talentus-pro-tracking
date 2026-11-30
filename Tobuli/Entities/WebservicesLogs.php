@@ -34,12 +34,14 @@ class WebservicesLogs extends AbstractEntity
         'plate_number',
         'imei',
         'status',
+        'error',
     ];
 
     protected $casts = [
         'fecha_hora_posicion' => 'datetime',
         'created_at'          => 'datetime',
         'updated_at'          => 'datetime',
+        'details'             => 'array',
     ];
 
     /**
