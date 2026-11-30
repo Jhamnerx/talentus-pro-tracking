@@ -192,6 +192,10 @@ class UnigisTestCommand extends Command
         if (!$xml) {
             return;
         }
+        // La contraseña viaja en el XML: se oculta para que no quede en la
+        // terminal ni en lo que se copie para soporte.
+        $xml = preg_replace('#(<(?:\w+:)?Password>).*?(</(?:\w+:)?Password>)#s', '$1*********$2', $xml);
+
         $this->newLine();
         $this->comment($title . ':');
         $this->line($xml);
