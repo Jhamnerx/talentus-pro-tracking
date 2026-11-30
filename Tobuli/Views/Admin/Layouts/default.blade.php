@@ -182,6 +182,32 @@
     </div>
 </div>
 
+<script>
+    // El header es fijo y el contenido deja un hueco de 80px (CSS). Si el menú
+    // no cabe y se parte en dos líneas, el header crece y tapaba los filtros:
+    // aquí el hueco se ajusta a la altura real del header.
+    (function () {
+        var header = document.querySelector('.admin-layout > .header .navbar');
+        var content = document.querySelector('.admin-layout > .content');
+
+        if (! header || ! content) {
+            return;
+        }
+
+        function ajustar() {
+            // En móvil el menú está plegado: se deja el valor del CSS
+            content.style.paddingTop = window.innerWidth >= 768 ? (header.offsetHeight + 15) + 'px' : '';
+        }
+
+        if (window.ResizeObserver) {
+            new ResizeObserver(ajustar).observe(header);
+        }
+
+        window.addEventListener('resize', ajustar);
+        ajustar();
+    })();
+</script>
+
 </body>
 </html>
 

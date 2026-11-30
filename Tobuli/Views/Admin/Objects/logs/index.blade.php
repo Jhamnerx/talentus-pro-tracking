@@ -17,16 +17,6 @@
         <input type="hidden" name="sorting[sort]" value="{{ $items->sorting['sort'] }}" data-filter>
 
         <div class="panel-heading">
-            @if (Auth::User()->isAdmin())
-                {!! Form::open(['route' => 'admin.objects.logs.clear', 'method' => 'POST', 'class' => 'pull-right', 'style' => 'display:flex;gap:6px;align-items:center;margin-left:10px;',
-                                'onsubmit' => "return confirm('" . e(trans('admin.clear_logs_confirm')) . "')"]) !!}
-                    {!! Form::select('service_name', ['' => trans('front.all')] + $servicios, null, ['class' => 'form-control input-sm', 'style' => 'width:160px;', 'title' => trans('admin.clear_logs')]) !!}
-                    <button type="submit" class="btn btn-danger btn-sm">
-                        <i class="fa fa-trash"></i> {{ trans('admin.clear_logs') }}
-                    </button>
-                {!! Form::close() !!}
-            @endif
-
             <div class="panel-title"><i class="icon device"></i> Web Service Logs</div>
 
             <div class="panel-form">
@@ -47,6 +37,25 @@
                         'class' => 'form-control', 'data-filter' => 'true']) !!}
                 </div>
             </div>
+
+            @if (Auth::User()->isAdmin())
+                {{-- Mismo maquetado que los filtros (.panel-form + .form-group):
+                     en escritorio queda en la fila de filtros y en móvil se apila debajo --}}
+                <div class="panel-form">
+                    {!! Form::open(['route' => 'admin.objects.logs.clear', 'method' => 'POST', 'style' => 'display: inline;',
+                                    'onsubmit' => "return confirm('" . e(trans('admin.clear_logs_confirm')) . "')"]) !!}
+                        <div class="form-group" style="width: 150px">
+                            {!! Form::select('service_name', ['' => trans('front.all')] + $servicios, null, [
+                                'class' => 'form-control', 'title' => trans('admin.clear_logs')]) !!}
+                        </div>
+                        <div class="form-group">
+                            <button type="submit" class="btn btn-danger">
+                                <i class="fa fa-trash"></i> {{ trans('admin.clear_logs') }}
+                            </button>
+                        </div>
+                    {!! Form::close() !!}
+                </div>
+            @endif
         </div>
 
         <div class="panel-body" data-table>

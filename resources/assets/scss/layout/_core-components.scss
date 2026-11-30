@@ -667,6 +667,32 @@ body.sign-in-layout {
   > .content .panel {
     border-radius: $border-radius-large;
   }
+
+  // El header es position: fixed y el contenido deja 80px arriba. Si el menú
+  // se parte en dos líneas tapaba los filtros: el hueco real lo ajusta el
+  // script del final de Admin/Layouts/default.blade.php con la altura medida.
+
+  // Entre tablet y escritorio ancho el menú no cabe con iconos: se quitan y se
+  // aprietan los márgenes para que quede en una sola línea.
+  @media (min-width: $grid-float-breakpoint) and (max-width: 1599px) {
+    > .header .navbar-nav > li > a {
+      padding-left: 8px;
+      padding-right: 8px;
+
+      > i,
+      > .icon {
+        display: none;
+      }
+    }
+
+    // La cuenta (correo) es lo más largo del menú: se recorta con «…»
+    > .header .navbar-nav > li:last-child > a {
+      max-width: 230px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
 }
 
 // -------------------------------------------------- dashboard
