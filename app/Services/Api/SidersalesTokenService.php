@@ -5,7 +5,6 @@ namespace App\Services\Api;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Gestiona la obtención y renovación del token OAuth 2.0 (Azure AD — Client Credentials)
@@ -87,22 +86,12 @@ class SidersalesTokenService
 
             Cache::put(self::cacheKey($userId), $body['access_token'], now()->addMinutes(self::TOKEN_TTL_MINUTES));
 
-            Log::channel('sidersales')->info('Token Sidersales renovado y almacenado en caché', [
-                'user_id'    => $userId,
-                'expires_in' => $body['expires_in'] ?? 3600,
-            ]);
-
             return $body['access_token'];
 
         } catch (RequestException $e) {
             $message = $e->hasResponse()
                 ? $e->getResponse()->getBody()->getContents()
                 : $e->getMessage();
-
-            Log::channel('sidersales')->error('Error al renovar token Sidersales', [
-                'user_id' => $userId,
-                'error'   => $message,
-            ]);
 
             throw new \RuntimeException("Error al renovar token Sidersales para usuario {$userId}: {$message}", 0, $e);
         }

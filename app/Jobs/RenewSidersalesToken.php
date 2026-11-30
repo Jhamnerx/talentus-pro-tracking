@@ -9,7 +9,6 @@ use CustomFacades\Repositories\UserRepo;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Job para renovar proactivamente el token OAuth 2.0 (Azure AD — Client Credentials)
@@ -33,10 +32,9 @@ class RenewSidersalesToken implements ShouldQueue
             try {
                 $tokenService->refreshToken($user->id, $service);
             } catch (\RuntimeException $e) {
-                Log::channel('sidersales')->error('Error en RenewSidersalesToken', [
-                    'user_id' => $user->id,
-                    'error'   => $e->getMessage(),
-                ]);
+                (new \Tobuli\Services\Integrations\IntegrationReporter('sidersales', $user->id))
+                    ->failed(null, null, 'No se pudo renovar el token: ' . $e->getMessage(), 0)
+                    ->flush();
             }
         }
     }

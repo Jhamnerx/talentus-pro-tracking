@@ -3,16 +3,16 @@
 namespace App\Jobs;
 
 use GuzzleHttp\Client;
-use App\Services\LogService;
 use Illuminate\Bus\Queueable;
 use Tobuli\Entities\Sidersales;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\InteractsWithQueue;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use App\Services\Api\SidersalesTokenService;
-use Illuminate\Support\Facades\Log;
+use Tobuli\Services\Integrations\IntegrationReporter;
 
 class SendDataSidersales implements ShouldQueue
 {
@@ -26,13 +26,14 @@ class SendDataSidersales implements ShouldQueue
      *  medias por SIGKILL del worker ni se reintenta el lote completo. */
     const DEADLINE_MARGIN = 20;
 
+    const RETRY_4XX = [401, 403, 408, 429];
+
     protected $minId;
     protected $maxId;
     protected $url;
     protected $service;
     protected $plates;
     protected $userId;
-    protected $logService;
 
     public function __construct(int $minId, int $maxId, string $url, array $service, array $plates, ?int $userId = null)
     {
@@ -47,23 +48,14 @@ class SendDataSidersales implements ShouldQueue
 
     public function handle()
     {
-        $this->logService = app(LogService::class);
-        $this->logService->setUserId($this->userId);
+        $r = new IntegrationReporter('sidersales', $this->userId);
 
         try {
             $accessToken = app(SidersalesTokenService::class)->getToken($this->userId, $this->service);
         } catch (\RuntimeException $e) {
-            Log::channel('sidersales')->error('Sin access_token para SendDataSidersales. Job abortado.', [
-                'user_id' => $this->userId,
-                'error'   => $e->getMessage(),
-            ]);
+            $r->failed(null, null, 'Sin access_token: ' . $e->getMessage(), 0)->flush();
             return;
         }
-
-        $this->logService->logStart('Sidersales', 'Iniciando procesamiento de tramas Sidersales', [
-            'minId' => $this->minId,
-            'maxId' => $this->maxId,
-        ]);
 
         // Rango de ids (no offset): resiste los borrados de los jobs en paralelo
         // y usa la PK en vez de escanear millones de filas.
@@ -85,18 +77,11 @@ class SendDataSidersales implements ShouldQueue
         ]);
 
         $deadline = microtime(true) + ($this->timeout - self::DEADLINE_MARGIN);
-        $enviadas = 0;
+        $enviadas = [];
 
         foreach ($tramas as $trama) {
             if (microtime(true) >= $deadline) {
-                Log::channel('sidersales')->warning('Lote Sidersales cortado por deadline', [
-                    'user_id'   => $this->userId,
-                    'minId'     => $this->minId,
-                    'maxId'     => $this->maxId,
-                    'enviadas'  => $enviadas,
-                    'restantes' => $tramas->count() - $enviadas,
-                ]);
-                break;
+                break; // el resto queda para el siguiente dispatch
             }
 
             $payload = [
@@ -109,13 +94,21 @@ class SendDataSidersales implements ShouldQueue
                 'ProveedorGPS'     => 'TALENTUS TECHNOLOGY SAC',
             ];
 
-            $this->enviarTrama($client, $trama, $payload, $accessToken);
-            $enviadas++;
+            $enviadas[] = $payload;
+
+            if (! $this->enviarTrama($client, $trama, $payload, $accessToken, $r)) {
+                break; // sin conexión
+            }
         }
+
+        $r->request($enviadas)->flush();
     }
 
-    protected function enviarTrama(Client $client, Sidersales $trama, array $payload, string $accessToken): void
+    /** @return bool false si no hay conexión (cortar la corrida). */
+    protected function enviarTrama(Client $client, Sidersales $trama, array $payload, string $accessToken, IntegrationReporter $r): bool
     {
+        $deviceId = optional($trama->device)->id;
+
         try {
             $response = $client->request('POST', $this->url, [
                 'headers' => [
@@ -126,54 +119,37 @@ class SendDataSidersales implements ShouldQueue
             ]);
 
             $status = $response->getStatusCode();
+            $r->response($status, (string) $response->getBody());
 
             if ($status === 200 || $status === 201) {
-                if (!empty($this->service['logs'])) {
-                    $this->logService->logToDatabase(
-                        'Sidersales',
-                        $trama->placa,
-                        'success',
-                        $payload,
-                        ['message' => 'Registrado correctamente'],
-                        [],
-                        $trama->fechaHoraGPS,
-                        $trama->device->imei ?? null
-                    );
-                }
                 $trama->delete();
+                $r->sent($deviceId, $trama->placa);
             } else {
-                if (!empty($this->service['logs'])) {
-                    $this->logService->logToDatabase(
-                        'Sidersales',
-                        $trama->placa,
-                        'error',
-                        $payload,
-                        ['message' => 'Respuesta inesperada: ' . $status],
-                        [],
-                        $trama->fechaHoraGPS,
-                        $trama->device->imei ?? null
-                    );
-                }
+                $r->failed($deviceId, $trama->placa, 'Respuesta inesperada de Sidersales: HTTP ' . $status);
             }
-        } catch (RequestException $e) {
-            $body = $e->hasResponse() ? $e->getResponse()->getBody()->getContents() : $e->getMessage();
-            Log::channel('sidersales')->error('Error enviando trama Sidersales', [
-                'placa' => $trama->placa,
-                'error' => $body,
-            ]);
 
-            if (!empty($this->service['logs'])) {
-                $this->logService->logToDatabase(
-                    'Sidersales',
-                    $trama->placa,
-                    'error',
-                    $payload,
-                    ['message' => $body],
-                    [],
-                    $trama->fechaHoraGPS,
-                    $trama->device->imei ?? null
-                );
+            return true;
+        } catch (RequestException $e) {
+            if (! $e->hasResponse()) {
+                $r->failed($deviceId, $trama->placa, 'Sin respuesta de Sidersales: ' . $e->getMessage());
+                return false;
             }
+
+            $code = $e->getResponse()->getStatusCode();
+            $body = (string) $e->getResponse()->getBody();
+            $r->response($code, $body);
+
+            if ($code >= 400 && $code < 500 && ! in_array($code, self::RETRY_4XX, true)) {
+                $trama->delete();
+                $r->discarded($deviceId, $trama->placa, 'Sidersales HTTP ' . $code . ': ' . mb_substr($body, 0, 150));
+            } else {
+                $r->failed($deviceId, $trama->placa, 'Sidersales HTTP ' . $code);
+            }
+
+            return true;
+        } catch (TransferException $e) {
+            $r->failed($deviceId, $trama->placa, 'Sin respuesta de Sidersales: ' . $e->getMessage());
+            return false;
         }
     }
 }

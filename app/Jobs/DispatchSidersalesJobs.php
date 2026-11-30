@@ -9,7 +9,6 @@ use CustomFacades\Repositories\UserRepo;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tobuli\Entities\Sidersales;
 
@@ -41,12 +40,10 @@ class DispatchSidersalesJobs implements ShouldQueue
         // MINUTO las mismas filas pendientes y la cola crece sin limite.
         $pending = Queue::size(self::QUEUE_NAME);
         if ($pending > 0) {
-            Log::channel('sidersales')->info("DispatchSidersalesJobs omitido: {$pending} jobs aun en cola.");
             return;
         }
 
         $users = UserRepo::getActiveServiceManagers(1, 'sidersales');
-        Log::channel('sidersales')->info('Iniciando dispatch de jobs Sidersales', ['user_count' => $users->count()]);
 
         foreach ($users as $user) {
             $service = $user->services['sidersales'] ?? [];
@@ -54,10 +51,6 @@ class DispatchSidersalesJobs implements ShouldQueue
             try {
                 $accessToken = app(SidersalesTokenService::class)->getToken($user->id, $service);
             } catch (\RuntimeException $e) {
-                Log::channel('sidersales')->error('No se pudo obtener access_token Sidersales. Job omitido.', [
-                    'user_id' => $user->id,
-                    'error'   => $e->getMessage(),
-                ]);
                 continue;
             }
 
@@ -73,7 +66,6 @@ class DispatchSidersalesJobs implements ShouldQueue
                 ->toArray();
 
             if (empty($plates)) {
-                Log::channel('sidersales')->info('Sin placas activas para usuario: ' . $user->id . '. Job omitido.');
                 continue;
             }
 
@@ -108,12 +100,6 @@ class DispatchSidersalesJobs implements ShouldQueue
                 continue;
             }
 
-            Log::channel('sidersales')->info('Despachando lotes Sidersales', [
-                'user_id' => $user->id,
-                'plates'  => count($plates),
-                'batches' => $batches,
-                'capped'  => $capped, // true = quedo backlog pendiente para el proximo ciclo
-            ]);
         }
     }
 
