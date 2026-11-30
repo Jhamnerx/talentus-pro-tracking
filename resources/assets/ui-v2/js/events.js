@@ -756,7 +756,8 @@
     rangeClear.addEventListener("click", function () {
       ["tp-events-from", "tp-events-to"].forEach(function (idc) {
         var el = document.getElementById(idc);
-        if (el) el.value = "";
+        if (!el) return;
+        if (window.tpDate && tpDate.setValue) tpDate.setValue(el, ""); else el.value = "";
       });
       load(true);
     });

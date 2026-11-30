@@ -453,8 +453,15 @@
       var r = rangoDePeriodo(periodEl.value);
       if (!r) return; // Personalizado: se respeta lo que haya escrito
 
-      dateFrom.value = ymd(r[0]);
-      dateTo.value = ymd(r[1]);
+      // Por tpDate: el valor real vive en el hidden del datepicker y
+      // leerFechas() lee de ahi; con .value a pelo se iba la fecha de hoy.
+      if (window.tpDate && tpDate.setValue) {
+        tpDate.setValue(dateFrom, ymd(r[0]));
+        tpDate.setValue(dateTo, ymd(r[1]));
+      } else {
+        dateFrom.value = ymd(r[0]);
+        dateTo.value = ymd(r[1]);
+      }
       timeFrom.value = "00:00";
       timeTo.value = "00:00";
       leerFechas();

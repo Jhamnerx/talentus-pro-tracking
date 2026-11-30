@@ -185,8 +185,10 @@
     searchTimer = setTimeout(function () { state.s = $("tp-exp-search").value.trim(); state.page = 1; load(); }, 300);
   });
   $("tp-exp-device").addEventListener("change", function () { state.device = this.value; state.page = 1; load(); });
-  $("tp-exp-from").addEventListener("change", function () { state.from = this.value; state.page = 1; load(); });
-  $("tp-exp-to").addEventListener("change", function () { state.to = this.value; state.page = 1; load(); });
+  // tpDate.value(): el visible muestra dd/mm/aaaa; el ISO vive en el hidden.
+  function fechaIso(el) { return window.tpDate ? tpDate.value(el) : el.value; }
+  $("tp-exp-from").addEventListener("change", function () { state.from = fechaIso(this); state.page = 1; load(); });
+  $("tp-exp-to").addEventListener("change", function () { state.to = fechaIso(this); state.page = 1; load(); });
   $("tp-exp-add").addEventListener("click", function () { openForm(null); });
   $("tp-exp-prev").addEventListener("click", function () { if (state.page > 1) { state.page--; load(); } });
   $("tp-exp-next").addEventListener("click", function () { state.page++; load(); });

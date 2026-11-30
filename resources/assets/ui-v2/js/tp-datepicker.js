@@ -15,7 +15,7 @@
  *    hay (top layer) o de <body>; se cierra con click fuera, ESC, scroll
  *    externo o al elegir día — igual que tp-select.
  *
- * API: window.tpDate = { enhance(input), init(root) }
+ * API: window.tpDate = { enhance(input), init(root), value(input), setValue(input, iso) }
  * Opt-out: data-no-dp="1". Los datetime-local no se tocan.
  * ===================================================== */
 (function () {
@@ -416,7 +416,23 @@
     return el._tpdp ? el._tpdp.get() : (el.value || "");
   }
 
-  window.tpDate = { enhance: enhance, init: init, value: value };
+  /**
+   * Escribe una fecha ISO en un input, este realzado o no, SIN disparar
+   * change: es para cuando el valor lo pone el codigo (p. ej. un periodo
+   * rapido) y no el usuario. Escribir el .value del visible a pelo no
+   * sirve: el backend lee el hidden, que se quedaria con la fecha vieja.
+   */
+  function setValue(el, iso) {
+    if (!el) return;
+    if (el._tpdp) {
+      el._tpdp.hidden.value = iso || "";
+      el.value = toDisplay(iso);
+    } else {
+      el.value = iso || "";
+    }
+  }
+
+  window.tpDate = { enhance: enhance, init: init, value: value, setValue: setValue };
 
   // Inputs date insertados por AJAX (modales) — mismo patrón que tp-select
   var mo = new MutationObserver(function (muts) {

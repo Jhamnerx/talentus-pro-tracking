@@ -440,8 +440,9 @@
   }
 
   function runAdherence() {
-    var desde = $("tp-rsch-from").value;
-    var hasta = $("tp-rsch-to").value;
+    // tpDate: el visible muestra dd/mm/aaaa; el ISO vive en el hidden.
+    var desde = window.tpDate ? tpDate.value($("tp-rsch-from")) : $("tp-rsch-from").value;
+    var hasta = window.tpDate ? tpDate.value($("tp-rsch-to")) : $("tp-rsch-to").value;
     var caja = $("tp-rsch-adherence");
 
     if (!desde || !hasta) {
@@ -499,8 +500,15 @@
   (function () {
     var hoy = new Date();
     var primero = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-    function iso(d) { return d.toISOString().slice(0, 10); }
-    $("tp-rsch-from").value = iso(primero);
-    $("tp-rsch-to").value = iso(hoy);
+    // Fecha LOCAL: toISOString() es UTC y en Lima, desde las 19:00, daba manana.
+    function iso(d) {
+      var m = d.getMonth() + 1, dd = d.getDate();
+      return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (dd < 10 ? "0" : "") + dd;
+    }
+    function poner(el, v) {
+      if (window.tpDate && tpDate.setValue) tpDate.setValue(el, v); else el.value = v;
+    }
+    poner($("tp-rsch-from"), iso(primero));
+    poner($("tp-rsch-to"), iso(hoy));
   })();
 })();
