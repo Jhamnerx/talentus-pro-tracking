@@ -2,38 +2,49 @@
 
 namespace App\Http\Controllers\Admin;
 
+use Carbon\Carbon;
 use Formatter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View as FacadeView;
+use Tobuli\Services\Integrations\IntegrationReporter;
+use Tobuli\Services\Integrations\QueueMonitor;
 use Tobuli\Services\IntegrationStatusService;
 
 /**
- * Cumplimiento regulatorio: qué vehículos están al día con cada ente o
- * proveedor (Osinergmin, SUTRAN/MTC, Sidersales, WiseTrack, MININTER…) y
- * cuáles llevan tramas sin enviar.
- *
- * Lee el resumen precalculado (tabla `integration_status`), NUNCA las colas
- * directamente: son cientos de miles de filas y los jobs de envío están
- * trabajando sobre ellas. El resumen lo refresca `integrations:status`.
+ * Cumplimiento regulatorio: atraso de cada cola (integration_status, lo
+ * refresca integrations:status), resultado de los envíos
+ * (integration_send_stats, lo escriben los jobs) y estado de las colas Laravel
+ * (QueueMonitor, Redis). Nunca consulta las tablas de cola directamente.
  */
 class IntegrationsStatusController extends BaseController
 {
+    /** Minutos sin envío aceptado (con pendientes) para alertar. */
+    const SIN_EXITO_MIN = 30;
+
+    /** Minutos de vigencia de un error para alertar. */
+    const ERROR_RECIENTE_MIN = 30;
+
     public function index(Request $request)
     {
         $integracion = (string) $request->get('search_integration', '');
-        $soloFallos  = (bool) $request->get('search_failing', false);
+        $estado = (string) $request->get('search_status', '');
 
-        $filas = $this->filas();
+        $stats = $this->stats();
+        $filas = $this->filas($stats['devices']);
+        $resumen = $this->resumen($filas, $stats['integrations']);
+        $colas = (new QueueMonitor())->snapshot();
 
-        $resumen = $this->resumen($filas);
-
-        $items = array_filter($filas, function ($f) use ($integracion, $soloFallos) {
+        $items = array_filter($filas, function ($f) use ($integracion, $estado) {
             if ($integracion !== '' && $f['integration'] !== $integracion) {
                 return false;
             }
 
-            return ! $soloFallos || ! in_array($f['status'], ['ok', 'curso'], true);
+            if ($estado === 'failing') {
+                return ! in_array($f['status'], ['ok', 'curso'], true);
+            }
+
+            return $estado === '' || $f['status'] === $estado;
         });
 
         $integraciones = [];
@@ -46,8 +57,10 @@ class IntegrationsStatusController extends BaseController
         $data = [
             'items'         => array_values($items),
             'resumen'       => array_values($resumen),
+            'colas'         => $colas,
+            'fallidos'      => $this->fallidosPorCola($colas),
+            'alertas'       => $this->alertas($resumen, $colas),
             'integraciones' => $integraciones,
-            'fallos'        => $this->fallosDeJobs(),
             'calculado'     => $calculado ? Formatter::time()->human($calculado) : null,
             'umbrales'      => [
                 'aviso'   => IntegrationStatusService::AVISO_MIN,
@@ -60,14 +73,63 @@ class IntegrationsStatusController extends BaseController
         )->with($data);
     }
 
+    /**
+     * Stats de envío: por "device_id|integración" y agregadas por integración.
+     * Los contadores solo valen si `day` es hoy.
+     */
+    private function stats(): array
+    {
+        $hoy = now()->toDateString();
+        $devices = [];
+        $integrations = [];
+
+        foreach (DB::table('integration_send_stats')->get() as $s) {
+            $esHoy = $s->day === $hoy;
+            $fila = [
+                'sent'           => $esHoy ? (int) $s->sent_today : 0,
+                'discarded'      => $esHoy ? (int) $s->discarded_today : 0,
+                'errors'         => $esHoy ? (int) $s->errors_today : 0,
+                'last_success'   => $s->last_success_at,
+                'last_error_at'  => $s->last_error_at,
+                'last_error'     => $s->last_error,
+                'last_discard_at' => $s->last_discard_at,
+                'last_discard'   => $s->last_discard_reason,
+            ];
+
+            $devices[$s->device_id . '|' . $s->integration] = $fila;
+
+            $i = &$integrations[$s->integration];
+            $i = $i ?? ['sent' => 0, 'discarded' => 0, 'errors' => 0, 'last_success' => null,
+                        'last_error_at' => null, 'last_error' => null, 'last_discard' => null, 'last_discard_at' => null];
+            $i['sent'] += $fila['sent'];
+            $i['discarded'] += $fila['discarded'];
+            $i['errors'] += $fila['errors'];
+            $i['last_success'] = max($i['last_success'], $fila['last_success']);
+
+            if ($fila['last_error_at'] && $fila['last_error_at'] > $i['last_error_at']) {
+                $i['last_error_at'] = $fila['last_error_at'];
+                $i['last_error'] = $fila['last_error'];
+            }
+
+            if ($fila['last_discard_at'] && $fila['last_discard_at'] > $i['last_discard_at']) {
+                $i['last_discard_at'] = $fila['last_discard_at'];
+                $i['last_discard'] = $fila['last_discard'];
+            }
+
+            unset($i);
+        }
+
+        return ['devices' => $devices, 'integrations' => $integrations];
+    }
+
     /** Una fila por vehículo e integración, con su semáforo ya resuelto. */
-    private function filas(): array
+    private function filas(array $stats): array
     {
         $filas = DB::table('integration_status AS s')
             ->join('devices AS d', 'd.id', '=', 's.device_id')
             ->select([
                 's.device_id', 's.integration', 's.pending', 's.oldest_at',
-                's.last_at', 'd.name', 'd.plate_number',
+                's.last_at', 's.last_position_at', 'd.name', 'd.plate_number',
             ])
             ->orderBy('s.pending', 'desc')
             ->orderBy('d.name')
@@ -77,15 +139,36 @@ class IntegrationsStatusController extends BaseController
         $salida = [];
 
         foreach ($filas as $f) {
+            $st = $stats[$f->device_id . '|' . $f->integration] ?? null;
+            $status = IntegrationStatusService::semaforo((int) $f->pending, $f->oldest_at, $f->last_position_at);
+
+            if ($status === 'ok' && $st && $st['discarded'] > 0) {
+                $status = 'con_rechazos';
+            }
+
+            // El problema más reciente: error o descarte
+            $problema = null;
+            if ($st && ($st['last_error_at'] || $st['last_discard_at'])) {
+                $problema = ($st['last_error_at'] > $st['last_discard_at'])
+                    ? ['tipo' => 'error', 'at' => $st['last_error_at'], 'motivo' => $st['last_error']]
+                    : ['tipo' => 'descarte', 'at' => $st['last_discard_at'], 'motivo' => $st['last_discard']];
+                $problema['at'] = Formatter::time()->human($problema['at']);
+            }
+
             $salida[] = [
-                'device_id'   => (int) $f->device_id,
-                'name'        => (string) $f->name,
-                'plate'       => (string) ($f->plate_number ?? ''),
-                'integration' => (string) $f->integration,
-                'pending'     => (int) $f->pending,
-                'oldest_at'   => $f->oldest_at ? Formatter::time()->human($f->oldest_at) : null,
-                'last_at'     => $f->last_at ? Formatter::time()->human($f->last_at) : null,
-                'status'      => IntegrationStatusService::semaforo((int) $f->pending, $f->oldest_at),
+                'device_id'    => (int) $f->device_id,
+                'name'         => (string) $f->name,
+                'plate'        => (string) ($f->plate_number ?? ''),
+                'integration'  => (string) $f->integration,
+                'pending'      => (int) $f->pending,
+                'oldest_at'    => $f->oldest_at ? Formatter::time()->human($f->oldest_at) : null,
+                'last_position' => $f->last_position_at ? Formatter::time()->human($f->last_position_at) : null,
+                'last_success' => ($st && $st['last_success']) ? Formatter::time()->human($st['last_success']) : null,
+                'sent'         => $st['sent'] ?? 0,
+                'discarded'    => $st['discarded'] ?? 0,
+                'errors'       => $st['errors'] ?? 0,
+                'problema'     => $problema,
+                'status'       => $status,
             ];
         }
 
@@ -93,7 +176,7 @@ class IntegrationsStatusController extends BaseController
     }
 
     /** Totales por integración. Se calculan sobre TODO, no sobre lo filtrado. */
-    private function resumen(array $filas): array
+    private function resumen(array $filas, array $stats): array
     {
         $resumen = [];
 
@@ -101,13 +184,19 @@ class IntegrationsStatusController extends BaseController
             $clave = $f['integration'];
 
             $resumen[$clave] = $resumen[$clave] ?? [
-                'integration' => $clave,
-                'devices'     => 0,
-                'ok'          => 0,
-                'curso'       => 0,
-                'aviso'       => 0,
-                'critico'     => 0,
-                'pending'     => 0,
+                'integration'  => $clave,
+                'service_name' => IntegrationReporter::SERVICE_NAMES[$clave] ?? $clave,
+                'devices'      => 0,
+                'ok'           => 0, 'curso' => 0, 'aviso' => 0, 'critico' => 0,
+                'sin_transmision' => 0, 'con_rechazos' => 0,
+                'pending'      => 0,
+                'sent'         => $stats[$clave]['sent'] ?? 0,
+                'discarded'    => $stats[$clave]['discarded'] ?? 0,
+                'errors'       => $stats[$clave]['errors'] ?? 0,
+                'last_success_raw' => $stats[$clave]['last_success'] ?? null,
+                'last_error_at_raw' => $stats[$clave]['last_error_at'] ?? null,
+                'last_error'   => $stats[$clave]['last_error'] ?? null,
+                'last_discard' => $stats[$clave]['last_discard'] ?? null,
             ];
 
             $resumen[$clave]['devices']++;
@@ -115,31 +204,95 @@ class IntegrationsStatusController extends BaseController
             $resumen[$clave]['pending'] += $f['pending'];
         }
 
+        foreach ($resumen as &$r) {
+            $r['last_success'] = $r['last_success_raw'] ? Formatter::time()->human($r['last_success_raw']) : null;
+        }
+        unset($r);
+
         return $resumen;
     }
 
-    /**
-     * Fallos recientes de los jobs de reenvío: la otra mitad de la señal,
-     * porque una cola que no drena suele venir de aquí.
-     */
-    private function fallosDeJobs(): array
+    private function alertas(array $resumen, array $colas): array
     {
-        $fallos = [];
+        $alertas = [];
+        $ahora = now();
 
-        try {
-            $jobs = DB::table('jobs_failed')->orderBy('failed_at', 'desc')->limit(200)->get();
-
-            foreach ($jobs as $j) {
-                if (preg_match('/([A-Za-z]+)Job/', (string) $j->payload, $m)) {
-                    $fallos[$m[1]] = ($fallos[$m[1]] ?? 0) + 1;
-                }
+        foreach ($colas as $c) {
+            if (in_array($c['status'], ['detenida', 'atascada'], true)) {
+                $alertas[] = ['nivel' => 'danger', 'texto' => trans('admin.alert_queue', [
+                    'queue' => $c['queue'], 'status' => trans('admin.queue_' . $c['status']),
+                ])];
+            } elseif ($c['status'] === 'reintentando') {
+                $alertas[] = ['nivel' => 'warning', 'texto' => trans('admin.alert_queue', [
+                    'queue' => $c['queue'], 'status' => trans('admin.queue_reintentando'),
+                ])];
             }
-        } catch (\Throwable $e) {
-            return [];
         }
 
-        arsort($fallos);
+        foreach ($resumen as $r) {
+            $exito = $r['last_success_raw'] ? Carbon::parse($r['last_success_raw']) : null;
 
-        return $fallos;
+            if ($r['pending'] > 0 && (! $exito || $exito->diffInMinutes($ahora) >= self::SIN_EXITO_MIN)) {
+                $alertas[] = ['nivel' => 'danger', 'texto' => trans('admin.alert_no_success', [
+                    'integration' => $r['integration'],
+                    'since'       => $r['last_success'] ?: '—',
+                    'pending'     => number_format($r['pending']),
+                ])];
+            }
+
+            if ($r['last_error_at_raw']) {
+                $min = Carbon::parse($r['last_error_at_raw'])->diffInMinutes($ahora);
+
+                if ($min < self::ERROR_RECIENTE_MIN && (! $exito || $exito->lt(Carbon::parse($r['last_error_at_raw'])))) {
+                    $alertas[] = ['nivel' => 'warning', 'texto' => trans('admin.alert_last_error', [
+                        'integration' => $r['integration'], 'min' => $min, 'error' => $r['last_error'],
+                    ])];
+                }
+            }
+
+            if ($r['discarded'] > 0) {
+                $alertas[] = ['nivel' => 'info', 'texto' => trans('admin.alert_discards', [
+                    'integration' => $r['integration'],
+                    'count'       => number_format($r['discarded']),
+                    'reason'      => $r['last_discard'] ?: '—',
+                ])];
+            }
+        }
+
+        return $alertas;
+    }
+
+    /** Últimos 5 jobs fallidos (24 h) de cada cola que tenga fallos. */
+    private function fallidosPorCola(array $colas): array
+    {
+        $salida = [];
+
+        foreach ($colas as $c) {
+            if (empty($c['failed_24h'])) {
+                continue;
+            }
+
+            try {
+                $jobs = DB::table('jobs_failed')
+                    ->where('queue', $c['queue'])
+                    ->where('failed_at', '>=', now()->subDay())
+                    ->orderByDesc('failed_at')
+                    ->limit(5)
+                    ->get(['payload', 'exception', 'failed_at']);
+            } catch (\Throwable $e) {
+                continue;
+            }
+
+            foreach ($jobs as $j) {
+                $payload = json_decode($j->payload, true);
+                $salida[$c['queue']][] = [
+                    'job'       => class_basename($payload['displayName'] ?? '?'),
+                    'failed_at' => Formatter::time()->human($j->failed_at),
+                    'error'     => mb_substr(strtok((string) $j->exception, "\n"), 0, 300),
+                ];
+            }
+        }
+
+        return $salida;
     }
 }
