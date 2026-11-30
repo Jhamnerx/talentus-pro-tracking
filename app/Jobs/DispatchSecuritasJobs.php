@@ -8,7 +8,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tobuli\Entities\Securitas;
 use Tobuli\Services\Securitas\SecuritasClient;
@@ -32,7 +31,6 @@ class DispatchSecuritasJobs implements ShouldQueue
         // mismas filas (GlobalAVL no deduplica: reenviar = duplicar en su plataforma).
         $pending = Queue::size(self::QUEUE_NAME);
         if ($pending > 0) {
-            Log::channel('securitas')->info("DispatchSecuritasJobs omitido: {$pending} jobs aun en cola.");
             return;
         }
 
@@ -42,9 +40,6 @@ class DispatchSecuritasJobs implements ShouldQueue
             $service = $user->services['securitas'] ?? [];
 
             if (empty($service['url']) || empty($service['api_key'])) {
-                Log::channel('securitas')->error('Securitas activo pero sin URL/API key. Job omitido.', [
-                    'user_id' => $user->id,
-                ]);
                 continue;
             }
 
@@ -78,15 +73,6 @@ class DispatchSecuritasJobs implements ShouldQueue
 
                     $batches++;
                 });
-
-            if ($batches > 0) {
-                Log::channel('securitas')->info('Jobs Securitas despachados', [
-                    'user_id' => $user->id,
-                    'devices' => count($deviceIds),
-                    'batches' => $batches,
-                    'capped'  => $capped,
-                ]);
-            }
         }
     }
 }

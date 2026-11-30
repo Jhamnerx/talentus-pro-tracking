@@ -808,11 +808,7 @@ class PositionsWriter
                 'payload'    => json_encode($event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION),
             ]);
         } catch (\Throwable $e) {
-            \Log::channel('securitas')->error('No se pudo encolar la posicion para Securitas', [
-                'device_id' => $device->id,
-                'imei'      => $device->imei,
-                'message'   => $e->getMessage(),
-            ]);
+            report($e);
         }
     }
 

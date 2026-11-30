@@ -2,14 +2,13 @@
 
 namespace App\Jobs;
 
-use App\Services\LogService;
+use Tobuli\Services\Integrations\IntegrationReporter;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Log;
 use Tobuli\Entities\Securitas;
 use Tobuli\Services\Securitas\SecuritasClient;
 use Tobuli\Services\Securitas\SecuritasTransportException;
@@ -51,7 +50,10 @@ class SendDataSecuritasJob implements ShouldQueue
     private int $isolationRequests = 0;
     /** @var Securitas[] */
     private array $suspects = [];
-    private array $stats = ['sent' => 0, 'discarded' => 0];
+    private array $accepted = [];
+
+    /** @var IntegrationReporter */
+    private $reporter;
 
     public function __construct(int $fromId, int $toId, array $service, array $deviceIds, ?int $userId = null)
     {
@@ -65,20 +67,13 @@ class SendDataSecuritasJob implements ShouldQueue
 
     public function failed(\Throwable $exception)
     {
-        $logService = app(LogService::class);
-        $logService->setUserId($this->userId);
-        $logService->logError('Securitas', 'Job fallido definitivamente', [
-            'from_id' => $this->fromId,
-            'to_id'   => $this->toId,
-            'message' => $exception->getMessage(),
-        ]);
+        (new IntegrationReporter('securitas', $this->userId))
+            ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
+            ->flush();
     }
 
     public function handle()
     {
-        $logService = app(LogService::class);
-        $logService->setUserId($this->userId);
-
         $rows = Securitas::whereIn('device_id', $this->deviceIds)
             ->whereBetween('id', [$this->fromId, $this->toId])
             ->orderBy('event_time')
@@ -89,54 +84,63 @@ class SendDataSecuritasJob implements ShouldQueue
             return;
         }
 
-        $logService->logStart('Securitas', 'Enviando lote a GlobalAVL', [
-            'from_id' => $this->fromId,
-            'to_id'   => $this->toId,
-            'count'   => $rows->count(),
-            'url'     => $this->service['url'] ?? null,
-        ]);
-
         $this->client = new SecuritasClient($this->service['url'], $this->service['api_key']);
+        $this->reporter = (new IntegrationReporter('securitas', $this->userId))
+            ->request($rows->map(fn (Securitas $row) => $row->event())->all());
 
-        $status = $this->post($rows);
+        try {
+            $status = $this->post($rows);
+        } catch (SecuritasTransportException $e) {
+            $this->fallaFilas($rows, 'Sin respuesta de GlobalAVL: ' . $e->getMessage());
+            $this->reporter->flush();
+            throw $e;
+        }
 
         if ($status === 200) {
-            $this->logDone($rows->count());
+            $this->reporter->flush();
             return;
         }
 
         if (in_array($status, [401, 403], true)) {
-            Log::channel('securitas')->error('GlobalAVL rechazo la API key; se conservan las filas', [
-                'status'  => $status,
-                'api_key' => $this->client->maskedKey(),
-                'url'     => $this->service['url'],
-                'body'    => $this->client->lastResponse(),
-            ]);
+            $this->fallaFilas($rows, "GlobalAVL rechazó la API key (HTTP {$status})");
+            $this->reporter->flush();
             return;
         }
 
         if ($this->attempts() < $this->tries) {
+            $this->fallaFilas($rows, "GlobalAVL respondió HTTP {$status}; se reintentará");
+            $this->reporter->flush();
             throw new \RuntimeException("GlobalAVL respondio {$status}; se reintentara el lote.");
         }
 
-        // Ultimo intento: aislar los eventos rechazados.
-        $this->isolate($rows);
+        // Último intento: aislar los eventos rechazados.
+        try {
+            $this->isolate($rows);
+        } catch (\Throwable $e) {
+            $this->fallaFilas($rows->filter(fn ($row) => ! isset($this->accepted[$row->id])), $e->getMessage());
+            $this->reporter->flush();
+            throw $e;
+        }
 
-        if (!$this->sawSuccess) {
+        if (! $this->sawSuccess) {
+            $this->fallaFilas($rows, "GlobalAVL sigue respondiendo {$status}; se conservan las filas");
+            $this->reporter->flush();
             throw new \RuntimeException("GlobalAVL sigue respondiendo {$status} y no acepto ninguna parte del lote; se conservan las filas.");
         }
 
         foreach ($this->suspects as $row) {
-            Log::channel('securitas')->error('Evento rechazado por GlobalAVL; descartado', [
-                'row_id'    => $row->id,
-                'device_id' => $row->device_id,
-                'payload'   => $row->payload,
-            ]);
             $row->delete();
-            $this->stats['discarded']++;
+            $this->reporter->discarded($row->device_id, $row->event()['device'] ?? null, 'Evento rechazado por GlobalAVL');
         }
 
-        $this->logDone($rows->count());
+        $this->reporter->flush();
+    }
+
+    private function fallaFilas($rows, string $motivo): void
+    {
+        foreach ($rows as $row) {
+            $this->reporter->failed($row->device_id, $row->event()['device'] ?? null, $motivo);
+        }
     }
 
     /**
@@ -146,53 +150,21 @@ class SendDataSecuritasJob implements ShouldQueue
      */
     private function post(Collection $rows): int
     {
-        $startedAt = microtime(true);
+        $status = $this->client->send($rows->map(fn (Securitas $row) => $row->event())->all());
 
-        try {
-            $status = $this->client->send($rows->map(fn (Securitas $row) => $row->event())->all());
-        } catch (SecuritasTransportException $e) {
-            Log::channel('securitas')->error('Sin respuesta de GlobalAVL; se reintentara', [
-                'count'   => $rows->count(),
-                'message' => $e->getMessage(),
-                'request' => $this->requestForLog(),
-            ]);
-            throw $e;
-        }
-
-        // Evidencia del envio: peticion completa (POST + cabeceras sin secreto +
-        // JSON) y respuesta tal cual la devolvio GlobalAVL.
-        $evidence = [
-            'http'        => 'POST ' . $this->service['url'],
-            'x_api_key'   => $this->client->maskedKey(),
-            'status'      => $status,
-            'response'    => $this->client->lastResponse(),
-            'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
-            'count'       => $rows->count(),
-            'devices'     => $rows->map(fn (Securitas $row) => $row->event()['device'] ?? null)->unique()->values()->all(),
-            'request'     => $this->requestForLog(),
-        ];
+        $this->reporter->response($status, $this->client->lastResponse());
 
         if ($status === 200) {
             Securitas::whereIn('id', $rows->pluck('id')->all())->delete();
             $this->sawSuccess = true;
-            $this->stats['sent'] += $rows->count();
 
-            if (!empty($this->service['logs'])) {
-                Log::channel('securitas')->info('Lote aceptado por GlobalAVL (HTTP 200)', $evidence);
+            foreach ($rows as $row) {
+                $this->accepted[$row->id] = true;
+                $this->reporter->sent($row->device_id, $row->event()['device'] ?? null);
             }
-        } else {
-            Log::channel('securitas')->warning("GlobalAVL respondio HTTP {$status}", $evidence);
         }
 
         return $status;
-    }
-
-    /** JSON enviado, decodificado para que el log lo muestre como objeto legible. */
-    private function requestForLog()
-    {
-        $raw = $this->client->lastRequest();
-
-        return $raw === null ? null : (json_decode($raw, true) ?? $raw);
     }
 
     /**
@@ -219,14 +191,5 @@ class SendDataSecuritasJob implements ShouldQueue
                 $this->isolate($part);
             }
         }
-    }
-
-    private function logDone(int $count): void
-    {
-        Log::channel('securitas')->info('Lote Securitas procesado', [
-            'from_id' => $this->fromId,
-            'to_id'   => $this->toId,
-            'count'   => $count,
-        ] + $this->stats);
     }
 }
