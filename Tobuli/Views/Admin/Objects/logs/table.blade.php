@@ -19,8 +19,11 @@
                 {!! tableHeaderSort($items->sorting, 'logs.plate_number', 'PLACA') !!}
                 {!! tableHeaderSort($items->sorting, 'logs.imei', 'IMEI') !!}
                 {!! tableHeader('USUARIO') !!}
-                {!! tableHeader('JSON ENVIADO') !!}
-                {!! tableHeader('RESPUESTA') !!}
+                {!! tableHeader('TRAMAS') !!}
+                {!! tableHeader('OK / RECH. / ERR.') !!}
+                {!! tableHeader('HTTP') !!}
+                {!! tableHeader('ERROR') !!}
+                {!! tableHeader('DETALLE') !!}
                 {!! tableHeaderSort($items->sorting, 'logs.status', 'STATUS') !!}
             </tr>
         </thead>
@@ -61,44 +64,31 @@
                                 <span class="text-muted">—</span>
                             @endif
                         </td>
+                        <td>{{ $item->frames }}</td>
+                        <td>{{ $item->accepted }} / {{ $item->rejected }} / {{ $item->failed }}</td>
+                        <td>{{ $item->http_code ?: '—' }}</td>
+                        <td style="max-width: 260px"><small>{{ \Illuminate\Support\Str::limit($item->error, 120) }}</small></td>
                         <td>
                             <button type="button" class="btn btn-xs btn-default btn-show-json"
-                                data-json="{{ base64_encode($item->request) }}">
+                                data-json="{{ base64_encode(json_encode([
+                                    'request'  => json_decode($item->request, true) ?? $item->request,
+                                    'response' => json_decode($item->response, true) ?? $item->response,
+                                    'detalle'  => $item->details,
+                                ], JSON_UNESCAPED_UNICODE)) }}">
                                 <i class="fa fa-code"></i> Ver
                             </button>
                         </td>
                         <td>
-                            {{ $item->response }}
-                        </td>
-                        <td>
-                            <span class="label label-sm label-{{ $item->status == 'success' ? 'success' : 'danger' }}">
-
-                                {{ $item->status }}
-
-                            </span>
-                        </td>
-
-                        <td class="actions">
-                            <div class="btn-group dropdown droparrow" data-position="fixed">
-                                <i class="btn icon edit" data-toggle="dropdown" aria-haspopup="true"
-                                    aria-expanded="true"></i>
-                                <ul class="dropdown-menu">
-
-                                    {{-- <li>
-                                        <a href="javascript:" data-modal="devices_delete"
-                                            data-url="{{ route('devices.do_destroy', ['id' => $item->id]) }}">
-                                            {{ trans('global.delete') }}
-                                        </a>
-                                    </li> --}}
-
-                                </ul>
-                            </div>
+                            @php
+                                $color = ['success' => 'success', 'partial' => 'warning', 'rejected' => 'warning'][$item->status] ?? 'danger';
+                            @endphp
+                            <span class="label label-sm label-{{ $color }}">{{ $item->status }}</span>
                         </td>
                     </tr>
                 @endforeach
             @else
                 <tr class="">
-                    <td class="no-data" colspan="9">
+                    <td class="no-data" colspan="12">
                         {!! trans('admin.no_data') !!}
                     </td>
                 </tr>
@@ -115,7 +105,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
-                <h4 class="modal-title"><i class="fa fa-code"></i> JSON Enviado al Webservice</h4>
+                <h4 class="modal-title"><i class="fa fa-code"></i> Envío al webservice</h4>
             </div>
             <div class="modal-body" style="padding:0">
                 <pre id="json-log-content"

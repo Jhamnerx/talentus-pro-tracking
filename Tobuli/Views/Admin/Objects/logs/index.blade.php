@@ -17,17 +17,15 @@
         <input type="hidden" name="sorting[sort]" value="{{ $items->sorting['sort'] }}" data-filter>
 
         <div class="panel-heading">
-            <ul class="nav nav-tabs nav-icons pull-right">
-
-                @if (config('addon.devices_bulk_delete') && Auth::User()->isAdmin())
-                    <li role="presentation" class="">
-                        <a href="javascript:" type="button" data-modal="logs_bulk_delete"
-                            data-url="{{ route('admin.objects.bulk_delete') }}">
-                            <i class="fa fa-trash" title="Bulk delete"></i>
-                        </a>
-                    </li>
-                @endif
-            </ul>
+            @if (Auth::User()->isAdmin())
+                {!! Form::open(['route' => 'admin.objects.logs.clear', 'method' => 'POST', 'class' => 'pull-right form-inline',
+                                'onsubmit' => "return confirm('" . e(trans('admin.clear_logs_confirm')) . "')"]) !!}
+                    {!! Form::select('service_name', ['' => trans('front.all')] + $servicios, null, ['class' => 'form-control input-sm']) !!}
+                    <button type="submit" class="btn btn-danger btn-sm">
+                        <i class="fa fa-trash"></i> {{ trans('admin.clear_logs') }}
+                    </button>
+                {!! Form::close() !!}
+            @endif
 
             <div class="panel-title"><i class="icon device"></i> Web Service Logs</div>
 
@@ -38,6 +36,15 @@
                         'placeholder' => trans('admin.search_it'),
                         'data-filter' => 'true',
                     ]) !!}
+                </div>
+                <div class="form-group" style="width: 180px">
+                    {!! Form::select('service_name', ['' => trans('front.all')] + $servicios, request('service_name'), [
+                        'class' => 'form-control', 'data-filter' => 'true']) !!}
+                </div>
+                <div class="form-group" style="width: 150px">
+                    {!! Form::select('status', ['' => trans('front.all'), 'success' => 'success', 'partial' => 'partial',
+                                                'rejected' => 'rejected', 'error' => 'error'], request('status'), [
+                        'class' => 'form-control', 'data-filter' => 'true']) !!}
                 </div>
             </div>
         </div>
@@ -51,20 +58,7 @@
 @section('javascript')
     <script>
         tables.set_config('table_logs', {
-            url: '{{ route("admin.{$section}.logs") }}',
-            do_destroy: {
-                url: '{{ route('admin.objects.do_destroy') }}',
-                modal: 'logs_delete',
-                method: 'GET'
-            },
-        });
-
-        function logs_delete_modal_callback() {
-            tables.get('table_logs');
-        }
-
-        $(document).on('bulk_delete_object', function(e, res) {
-            $('#objects_bulk_delete .alert-success').css('display', 'block').html(res.content);
+            url: '{{ request()->fullUrl() }}'
         });
     </script>
 @stop

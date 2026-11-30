@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use Tobuli\Helpers\Tracker;
 use Tobuli\Importers\Importer;
 use Tobuli\Services\DeviceService;
+use Tobuli\Services\Integrations\IntegrationReporter;
+use Illuminate\Support\Facades\DB;
 use App\Events\Device\DeviceEnabled;
 use Illuminate\Support\Facades\View;
 use Tobuli\Entities\WebservicesLogs;
@@ -111,19 +113,48 @@ class ObjectsController extends BaseController
 
         $input = array_merge(['limit' => 25], request()->input());
 
-        $sort = $input['sorting'] ?? ['sort_by' => 'id', 'sort' => 'asc'];
+        $sort = $input['sorting'] ?? ['sort_by' => 'id', 'sort' => 'desc'];
 
         $items = WebservicesLogs::query()
             ->select(['logs.*'])
             ->with('user')
+            ->when($input['service_name'] ?? null, fn ($q, $v) => $q->where('logs.service_name', $v))
+            ->when($input['status'] ?? null, fn ($q, $v) => $q->where('logs.status', $v))
             ->search($input['search_phrase'] ?? '')
             ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
 
         $section = $this->section;
-
+        $servicios = array_combine(
+            array_values(IntegrationReporter::SERVICE_NAMES),
+            array_values(IntegrationReporter::SERVICE_NAMES)
+        );
 
         return View::make('admin::' . ucfirst($this->section) . '.logs.' . (Request::ajax() ? 'table' : 'index'))
-            ->with(compact('items', 'section'));
+            ->with(compact('items', 'section', 'servicios'));
+    }
+
+    /** Vacía la tabla `logs`: toda, o solo un servicio. Solo admin. */
+    public function clearLogs()
+    {
+        if (! $this->user->isAdmin()) {
+            throw new AuthorizationException(trans('front.dont_have_permission'));
+        }
+
+        $servicio = (string) request()->input('service_name', '');
+
+        if ($servicio === '') {
+            $total = DB::table('logs')->count();
+            DB::table('logs')->truncate();
+        } else {
+            $total = 0;
+            do {
+                $borradas = DB::table('logs')->where('service_name', $servicio)->limit(5000)->delete();
+                $total += $borradas;
+            } while ($borradas > 0);
+        }
+
+        return redirect()->route('admin.objects.logs')
+            ->with('messages', [trans('admin.logs_cleared', ['count' => number_format($total)])]);
     }
 
     public function create()
