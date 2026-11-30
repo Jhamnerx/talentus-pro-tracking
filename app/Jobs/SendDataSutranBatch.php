@@ -5,25 +5,30 @@ namespace App\Jobs;
 use DateTime;
 use DateTimeZone;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Bus\Queueable;
-use App\Services\LogService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use GuzzleHttp\Exception\RequestException;
 use Tobuli\Entities\Sutran;
+use Tobuli\Services\Integrations\IntegrationReporter;
 
 class SendDataSutranBatch implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    const URL = 'https://ws03.sutran.gob.pe/api/v1.0/transmisiones';
+
     protected $offset;
     protected $batchSize;
-    protected $logService;
     protected $service;
     protected $plates;
     protected $userId;
+
+    /** id de fila => device_id, para reportar por vehículo. */
+    protected $devices = [];
 
     public $tries = 3;
     public $timeout = 120;
@@ -40,82 +45,65 @@ class SendDataSutranBatch implements ShouldQueue
 
     public function handle()
     {
+        $positions = Sutran::whereBetween('id', [$this->offset, $this->batchSize])
+            ->whereIn('plate', $this->plates)
+            ->with('device')
+            ->get();
 
-        try {
-            $this->logService = app(LogService::class);
-            $this->logService->setUserId($this->userId);
-            $this->logService->logStart('Sutran', 'Iniciando procesamiento de tramas Sutran', [
-                'minId'  => $this->offset,
-                'maxId'  => $this->batchSize,
-                'plates' => $this->plates,
-            ]);
+        $tramas = [];
+        $locales = new IntegrationReporter('mtc', $this->userId);
 
-            $positions = Sutran::whereBetween('id', [$this->offset, $this->batchSize])
-                ->whereIn('plate', $this->plates)
-                ->with('device')
-                ->get();
-            $tramas = [];
+        foreach ($positions as $position) {
+            $deviceId = optional($position->device)->id;
 
-            foreach ($positions as $position) {
-
-                if ($position->direction > 360) {
-                    $position->delete(); // Eliminar trama con dirección inválida
-                    continue;
-                }
-
-                $estado = $position['speed'] == 0 ? 'PA' : ($position['speed'] > 5 ? 'ER' : 'PA');
-                $timestamp = strtotime($position['time_device']);
-                $timezone = new DateTimeZone('America/Lima'); // Asegurar que es GMT-5
-                $date = new DateTime();
-                $date->setTimestamp($timestamp);
-                $date->setTimezone($timezone);
-                $gps_date = $date->format('Y-m-d H:i:s');
-                $trama = [
-                    'id' => $position->id,
-                    'plate' => trim(str_replace('-', '', $position->plate)),
-                    'geo' => [$position->latitud, $position->longitud],
-                    'direction' => intval($position->direction ?? 0),
-                    'event' => $estado,
-                    'speed' => intval($position->speed), // Confirmar que el valor sea entero
-                    'time_device' => $gps_date,
-                    'imei' => intval($position->device->imei)
-                ];
-
-                $tramas[] = $trama;
+            if ($position->direction > 360) {
+                $locales->discarded($deviceId, $position->plate, 'Rumbo inválido (' . $position->direction . '), no se envía');
+                $position->delete();
+                continue;
             }
 
-            $this->sendDataSutran($tramas);
-        } catch (\Exception $e) {
-            $this->logService->logError('Sutran', 'Error al enviar tramas: ' . $e->getMessage());
+            $estado = $position['speed'] == 0 ? 'PA' : ($position['speed'] > 5 ? 'ER' : 'PA');
+            $date = new DateTime();
+            $date->setTimestamp(strtotime($position['time_device']));
+            $date->setTimezone(new DateTimeZone('America/Lima')); // GMT-5
+
+            $this->devices[$position->id] = $deviceId;
+
+            $tramas[] = [
+                'id'          => $position->id,
+                'plate'       => trim(str_replace('-', '', $position->plate)),
+                'geo'         => [$position->latitud, $position->longitud],
+                'direction'   => intval($position->direction ?? 0),
+                'event'       => $estado,
+                'speed'       => intval($position->speed),
+                'time_device' => $date->format('Y-m-d H:i:s'),
+                'imei'        => intval(optional($position->device)->imei),
+            ];
+        }
+
+        $locales->flush();
+
+        // Máximo 150 tramas por petición según la documentación
+        foreach (array_chunk($tramas, 150) as $grupo) {
+            $this->enviarTramas($grupo, $this->service['token']);
         }
     }
 
-    public function sendDataSutran($tramas)
+    public function enviarTramas(array $tramas, $token): void
     {
-        $ip_sutran = 'https://ws03.sutran.gob.pe/api/v1.0/transmisiones';
-        $tramas_por_grupo = array_chunk($tramas, 150); // Limitar a 150 tramas como máximo según la documentación
-
-        foreach ($tramas_por_grupo as $grupo) {
-            $this->enviarTramas($grupo, $this->service['token'], $ip_sutran);
-        }
-    }
-
-    public function enviarTramas($tramas, $token, $ip_sutran)
-    {
+        $r = (new IntegrationReporter('mtc', $this->userId))->request($tramas);
 
         try {
-            // Sin timeout explicito Guzzle usa 0 = infinito: si SUTRAN deja de responder
-            // a medias, el worker se queda bloqueado en el socket para siempre y ni
-            // queue:restart ni SIGTERM lo sacan de ahi (hay que matarlo con SIGKILL).
-            // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
-            // del servidor; por IPv6 responden 403 o cortan la conexion.
+            // Timeouts explícitos (sin ellos Guzzle espera para siempre) e IPv4
+            // forzado: SUTRAN solo tiene autorizada la IPv4 del servidor.
             $client = new Client([
                 'verify'           => false,
                 'connect_timeout'  => 10,
                 'timeout'          => 30,
                 'force_ip_resolve' => 'v4',
             ]);
-            $response = $client->request('POST', $ip_sutran, [
+
+            $response = $client->request('POST', self::URL, [
                 'headers' => [
                     'access-token' => $token,
                     'Content-Type' => 'application/json',
@@ -123,108 +111,72 @@ class SendDataSutranBatch implements ShouldQueue
                 'json' => $tramas,
             ]);
 
-            $responseSutran = $response->getBody()->getContents();
-            $this->actionAfterSend($tramas, json_decode($responseSutran, true));
+            $body = (string) $response->getBody();
+            $r->response($response->getStatusCode(), $body);
+
+            $this->actionAfterSend($tramas, json_decode($body, true), $r);
         } catch (RequestException $e) {
-
             if ($e->hasResponse()) {
-
-                $response = $e->getResponse();
-                $body = $response->getBody()->getContents();
-
-                // Guardar log de error en la base de datos
-                $this->logService->logToDatabase(
-                    'Sutran',
-                    'N/A',
-                    'error',
-                    $tramas,
-                    ['message - token ' . $token . '' => $body],
-                    [],
-                    null,
-                    null
-                );
+                $code = $e->getResponse()->getStatusCode();
+                $r->response($code, (string) $e->getResponse()->getBody());
+                $this->fallaLote($r, $tramas, 'SUTRAN respondió HTTP ' . $code);
             } else {
-                $this->logService->logError('Sutran', 'Error de conexión: ' . $e->getMessage());
+                $this->fallaLote($r, $tramas, 'Sin respuesta de SUTRAN: ' . $e->getMessage());
             }
+        } catch (TransferException $e) {
+            $this->fallaLote($r, $tramas, 'Sin respuesta de SUTRAN: ' . $e->getMessage());
         }
+
+        $r->flush();
     }
 
-    public function actionAfterSend($tramas, $response)
+    /**
+     * status 200: las aceptadas y las rechazadas (error_plates, "F:<índice>") salen
+     * de la tabla; las rechazadas se cuentan como descarte. Cualquier otro status
+     * o respuesta ilegible: no se borra nada (se reintenta en el siguiente ciclo).
+     */
+    public function actionAfterSend(array $tramas, $response, IntegrationReporter $r): void
     {
+        if (! is_array($response) || ! isset($response['status'])) {
+            $this->fallaLote($r, $tramas, 'Respuesta no válida de SUTRAN');
+            return;
+        }
+
+        if ((int) $response['status'] !== 200) {
+            $this->fallaLote($r, $tramas, 'SUTRAN status ' . $response['status']);
+            return;
+        }
+
+        $rechazadas = [];
+
+        foreach ((array) ($response['error_plates'] ?? []) as $error) {
+            $mensaje = (string) ($error['message'] ?? json_encode($error));
+
+            if (preg_match('/F:(\d+)/', $mensaje, $m)) {
+                $rechazadas[(int) $m[1]] = $mensaje;
+            }
+        }
 
         $ids = [];
 
-        if ($response['status'] == 200 && empty($response['error_plates'])) {
+        foreach ($tramas as $index => $trama) {
+            $ids[] = $trama['id'];
+            $deviceId = $this->devices[$trama['id']] ?? null;
 
-            foreach ($tramas as $item) {
-                $ids[] = $item['id'];
+            if (isset($rechazadas[$index])) {
+                $r->discarded($deviceId, $trama['plate'], $rechazadas[$index]);
+            } else {
+                $r->sent($deviceId, $trama['plate']);
             }
+        }
 
-            if ($this->service['logs']) {
-                foreach ($tramas as $trama) {
+        Sutran::destroy($ids);
+    }
 
-                    $this->logService->logToDatabase(
-                        'Sutran',
-                        $trama['plate'],
-                        'success',
-                        $trama,
-                        ['message' => 'Registrado correctamente'],
-                        [],
-                        $trama['time_device'],
-                        $trama['imei']
-                    );
-                }
-            }
-
-            Sutran::destroy($ids);
-        } else {
-
-            $errored_rows = [];
-            foreach ($response['error_plates'] as $error) {
-                if (preg_match('/F:(\d+)/', $error['message'], $matches)) {
-                    $errored_rows[intval($matches[1])] = $error['message'];
-                }
-            }
-
-            if ($this->service['logs']) {
-
-                foreach ($tramas as $index => $trama) {
-
-                    if (array_key_exists($index, $errored_rows)) {
-
-                        $this->logService->logToDatabase(
-                            'Sutran',
-                            $trama['plate'],
-                            'error',
-                            $trama,
-                            ['message' => $errored_rows[$index]],
-                            [],
-                            $trama['time_device'],
-                            $trama['imei']
-                        );
-                    } else {
-
-                        $this->logService->logToDatabase(
-                            'Sutran',
-                            $trama['plate'],
-                            'success',
-                            $trama,
-                            ['message' => 'Registrado correctamente'],
-                            [],
-                            $trama['time_device'],
-                            $trama['imei']
-                        );
-                    }
-                }
-            }
-
-            foreach ($tramas as $index => $item) {
-                if (!in_array($index, $errored_rows)) {
-                    $ids[] = $item['id'];
-                }
-            }
-
-            Sutran::destroy($ids);
+    private function fallaLote(IntegrationReporter $r, array $tramas, string $motivo): void
+    {
+        foreach ($tramas as $trama) {
+            $r->failed($this->devices[$trama['id']] ?? null, $trama['plate'], $motivo);
         }
     }
 }
