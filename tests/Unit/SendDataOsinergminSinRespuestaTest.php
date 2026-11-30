@@ -1,7 +1,6 @@
 <?php
 
 use App\Jobs\SendDataOsinergmin;
-use App\Services\LogService;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
@@ -10,6 +9,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase as BaseTestCase;
+use Tobuli\Services\Integrations\IntegrationReporter;
 
 /**
  * SendDataOsinergmin ante fallos de red sin respuesta HTTP (reset, timeout).
@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase as BaseTestCase;
  */
 class SendDataOsinergminSinRespuestaTest extends BaseTestCase
 {
-    private $logService;
+    private $reporter;
     private $mock;
     private $job;
 
@@ -25,10 +25,10 @@ class SendDataOsinergminSinRespuestaTest extends BaseTestCase
     {
         parent::setUp();
 
-        $this->logService = $this->createMock(LogService::class);
+        $this->reporter = $this->createMock(IntegrationReporter::class);
         $this->mock = new MockHandler();
         $this->job = new SendDataOsinergminTestable(0, 250, ['token' => 'x', 'logs' => false], ['THK-998']);
-        $this->job->preparar($this->logService, microtime(true) + 260);
+        $this->job->preparar($this->reporter, microtime(true) + 260);
     }
 
     private function client(): Client
@@ -61,10 +61,8 @@ class SendDataOsinergminSinRespuestaTest extends BaseTestCase
     {
         $this->mock->append($this->timeout(), $this->timeout());
 
-        $this->logService->expects($this->once())->method('logError')
-            ->with('Osinergmin', $this->stringContains('Sin respuesta de PMGO: cURL error 28'), $this->callback(function ($context) {
-                return $context['reintento'] === true && $context['placas'] === ['THK-998'];
-            }));
+        $this->reporter->expects($this->once())->method('failed')
+            ->with(null, 'THK-998', $this->stringContains('Sin respuesta de PMGO: cURL error 28'));
 
         $this->job->enviarTramas($this->client(), $this->tramas());
 
@@ -76,11 +74,8 @@ class SendDataOsinergminSinRespuestaTest extends BaseTestCase
     {
         $this->mock->append($this->reset(), new Response(202, [], json_encode(['data' => []])));
 
-        $this->logService->expects($this->never())->method('logError');
-        $this->logService->expects($this->once())->method('logStart')
-            ->with('Osinergmin', 'Respuesta PMGO procesada', $this->callback(function ($context) {
-                return $context['aceptadas'] === 1;
-            }));
+        $this->reporter->expects($this->never())->method('failed');
+        $this->reporter->expects($this->once())->method('sent')->with(null, 'THK-998');
 
         $this->job->enviarTramas($this->client(), $this->tramas());
 
@@ -90,13 +85,11 @@ class SendDataOsinergminSinRespuestaTest extends BaseTestCase
 
     public function test_sin_tiempo_antes_del_deadline_no_reintenta(): void
     {
-        $this->job->preparar($this->logService, microtime(true) + 5);
+        $this->job->preparar($this->reporter, microtime(true) + 5);
         $this->mock->append($this->reset());
 
-        $this->logService->expects($this->once())->method('logError')
-            ->with('Osinergmin', $this->stringContains('Connection reset by peer'), $this->callback(function ($context) {
-                return $context['reintento'] === false;
-            }));
+        $this->reporter->expects($this->once())->method('failed')
+            ->with(null, 'THK-998', $this->stringContains('Connection reset by peer'));
 
         $this->job->enviarTramas($this->client(), $this->tramas());
 
@@ -108,9 +101,9 @@ class SendDataOsinergminTestable extends SendDataOsinergmin
 {
     public $pausas = [];
 
-    public function preparar(LogService $logService, float $deadline): void
+    public function preparar(IntegrationReporter $reporter, float $deadline): void
     {
-        $this->logService = $logService;
+        $this->reporter = $reporter;
         $this->deadline = $deadline;
     }
 
