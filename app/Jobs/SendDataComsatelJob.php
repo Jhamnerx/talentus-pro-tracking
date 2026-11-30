@@ -4,21 +4,26 @@ namespace App\Jobs;
 
 use Carbon\Carbon;
 use GuzzleHttp\Client;
-use App\Services\LogService;
-use Illuminate\Bus\Queueable;
-use Tobuli\Entities\Comsatel;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Queue\SerializesModels;
-use Illuminate\Queue\InteractsWithQueue;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
+use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Tobuli\Entities\Comsatel;
+use Tobuli\Services\Integrations\IntegrationReporter;
 
+/**
+ * Comsatel recibe trama a trama: el "lote" que se registra en `logs` es la
+ * corrida completa del job (hasta $batchSize tramas).
+ */
 class SendDataComsatelJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    protected $logService;
+    const RETRY_4XX = [401, 403, 408, 429];
+
     protected $offset;
     protected $batchSize;
     protected $plates;
@@ -39,215 +44,115 @@ class SendDataComsatelJob implements ShouldQueue
         $this->onQueue('web-services-comsatel');
     }
 
-    /**
-     * Execute the job.
-     *
-     * @return void
-     */
     public function handle()
     {
-        // Instanciar el servicio de logging directamente aquí
-        $this->logService = app(LogService::class);
-        $this->logService->setUserId($this->userId);
-
-        try {
-            $this->sendPositions();
-        } catch (\Exception $e) {
-            $this->logError($e);
-        }
-    }
-
-
-    protected function sendPositions()
-    {
-        $this->logService->logStart('Comsatel', 'Iniciando procesamiento de tramas Comsatel', [
-            'offset'    => $this->offset,
-            'batchSize' => $this->batchSize,
-            'plates'    => $this->plates,
-        ]);
-        // Obtenemos las posiciones
         $positions = Comsatel::offset($this->offset)
-            ->limit($this->batchSize)->whereIn('placa', $this->plates)
+            ->limit($this->batchSize)
+            ->whereIn('placa', $this->plates)
             ->with('device')
-            ->orderBy('created_at')->get();
-
-
-        $url = config('app.url_comsatel_prod');
+            ->orderBy('created_at')
+            ->get();
 
         if ($positions->isEmpty()) {
             return;
         }
 
+        $url = config('app.url_comsatel_prod');
+        $r = new IntegrationReporter('consatel', $this->userId);
+
+        // IPv4 forzado (autorizan por IP) y timeouts explícitos.
+        $client = new Client(['connect_timeout' => 10, 'timeout' => 20, 'force_ip_resolve' => 'v4']);
+
+        $enviadas = [];
+
         foreach ($positions as $position) {
             $json = [
-                "posicionId" => $position->id,
-                "vehiculoId" => str_replace('-', '', $position->placa),
-                "velocidad" => intval($position->velocidad),
-                "satelites" => intval($position->satelites),
-                "rumbo" => intval($position->rumbo),
-                "latitud" => doubleval($position->latitud),
-                "longitud" => doubleval($position->longitud),
-                "altitud" => floatval($position->altitud),
-                "gpsDateTime" => Carbon::createFromTimestamp($position->timestamp)
-                    ->format('YmdHis'),  // Formato YmdHis
-                "sendDateTime" => gmdate('YmdHis'),
-                "evento" => intval($position->evento),
-                "ignition" => intval($position->ignition),
-                "odometro" => intval($position->odometro),
-                "horometro" => intval($position->horometro),
-                "nivelBateria" => intval($position->batery_level),
-                "valido" => intval($position->valid),
-                "fuente" => $position->fuente
+                'posicionId'   => $position->id,
+                'vehiculoId'   => str_replace('-', '', $position->placa),
+                'velocidad'    => intval($position->velocidad),
+                'satelites'    => intval($position->satelites),
+                'rumbo'        => intval($position->rumbo),
+                'latitud'      => doubleval($position->latitud),
+                'longitud'     => doubleval($position->longitud),
+                'altitud'      => floatval($position->altitud),
+                'gpsDateTime'  => Carbon::createFromTimestamp($position->timestamp)->format('YmdHis'),
+                'sendDateTime' => gmdate('YmdHis'),
+                'evento'       => intval($position->evento),
+                'ignition'     => intval($position->ignition),
+                'odometro'     => intval($position->odometro),
+                'horometro'    => intval($position->horometro),
+                'nivelBateria' => intval($position->batery_level),
+                'valido'       => intval($position->valid),
+                'fuente'       => $position->fuente,
             ];
 
-            $trama = [$json];
-            $this->sendToComsatel($trama, $url);
+            $enviadas[] = $json;
+
+            $seguir = $this->enviar($client, $url, $position, $json, $r);
+
+            if (! $seguir) {
+                break; // sin conexión: el resto queda para la siguiente corrida
+            }
         }
+
+        $r->request($enviadas)->flush();
     }
 
-    /**
-     * Enviar las tramas a Comsatel en lotes de 150.
-     *
-     * @param array $tramas
-     */
-    protected function sendToComsatel($trama, $url)
+    /** @return bool false si no hay conexión con Comsatel (cortar la corrida). */
+    protected function enviar(Client $client, string $url, Comsatel $position, array $json, IntegrationReporter $r): bool
     {
-
-        // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
-        // del servidor; por IPv6 responden 403 o cortan la conexion.
-        $client = new Client(['force_ip_resolve' => 'v4']);
+        $deviceId = optional($position->device)->id;
+        $placa = $json['vehiculoId'];
 
         try {
             $response = $client->post($url, [
                 'headers' => [
-                    'Content-Type' => 'application/json;charset=utf-8',
+                    'Content-Type'  => 'application/json;charset=utf-8',
                     'Authorization' => 'Basic ' . base64_encode($this->service['user'] . ':' . $this->service['pass']),
-                    'Aplicacion' => 'SERVICIO_RECOLECTOR',
+                    'Aplicacion'    => 'SERVICIO_RECOLECTOR',
                 ],
-                'body' => json_encode($trama, JSON_PRESERVE_ZERO_FRACTION),
+                'body' => json_encode([$json], JSON_PRESERVE_ZERO_FRACTION),
             ]);
 
-            $this->processResponse(json_decode($response->getBody()->getContents(), true), $trama[0]['posicionId'], $trama[0]['vehiculoId'], $trama[0]);
+            $raw = (string) $response->getBody();
+            $body = json_decode($raw, true);
+            $r->response($response->getStatusCode(), $raw);
+
+            $codigo = is_array($body) ? (int) ($body['statusCode'] ?? 0) : 0;
+            $mensaje = is_array($body) ? (string) ($body['mensaje'] ?? '') : '';
+
+            if ($codigo === 200) {
+                $position->delete();
+                $r->sent($deviceId, $placa);
+            } elseif ($codigo === 400) {
+                $position->delete();
+                $r->discarded($deviceId, $placa, 'Comsatel 400: ' . $mensaje);
+            } else {
+                $r->failed($deviceId, $placa, 'Comsatel statusCode ' . ($codigo ?: '?') . ': ' . $mensaje);
+            }
+
+            return true;
         } catch (RequestException $e) {
-            $this->handleRequestException($e, $trama);
-        }
-    }
+            if (! $e->hasResponse()) {
+                $r->failed($deviceId, $placa, 'Sin respuesta de Comsatel: ' . $e->getMessage());
+                return false;
+            }
 
-    /**
-     * Procesar la respuesta de la API.
-     *
-     * @param array $response
-     * @param int $posicionId
-     * @param string $plateNumber
-     */
-    protected function processResponse(array $response, $posicionId, $plateNumber, $json)
-    {
-        $statusCode = $response['statusCode'];
-        $mensaje = $response['mensaje'];
-        $service = "Consatel";
+            $code = $e->getResponse()->getStatusCode();
+            $body = (string) $e->getResponse()->getBody();
+            $r->response($code, $body);
 
-        switch ($statusCode) {
-            case 200:
-                // Log para respuesta 200
-                if ($this->service['logs'])
-                    $this->logService->logToDatabase(
-                        $service,
-                        $plateNumber,
-                        'success',
-                        $json,
-                        ['message' => $mensaje],
-                        [],
-                        Carbon::parse($json['gpsDateTime'])->setTimezone('America/Lima')->format('Y-m-d H:i:s'),
-                        1,
-                    );
-                // Eliminar el registro si la respuesta fue exitosa
-                DB::transaction(function () use ($posicionId) {
-                    Comsatel::where('id', $posicionId)->delete();
-                });
-                break;
+            if ($code >= 400 && $code < 500 && ! in_array($code, self::RETRY_4XX, true)) {
+                $position->delete();
+                $r->discarded($deviceId, $placa, 'Comsatel HTTP ' . $code . ': ' . mb_substr($body, 0, 150));
+            } else {
+                $r->failed($deviceId, $placa, 'Comsatel HTTP ' . $code);
+            }
 
-            case 400:
-                // Log para respuesta 400
-
-                if ($this->service['logs'])
-                    $this->logService->logToDatabase(
-                        $service,
-                        $plateNumber,
-                        'success',
-                        $json,
-                        ['message' => $mensaje],
-                        [],
-                        Carbon::parse($json['gpsDateTime'])->setTimezone('America/Lima')->format('Y-m-d H:i:s'),
-                        1,
-                    );
-                break;
-
-            case 500:
-                // Log para respuesta 500
-                if ($this->service['logs'])
-                    $this->logService->logToDatabase(
-                        $service,
-                        $plateNumber,
-                        'success',
-                        $json,
-                        ['message' => $mensaje],
-                        [],
-                        Carbon::parse($json['gpsDateTime'])->setTimezone('America/Lima')->format('Y-m-d H:i:s'),
-                        1,
-                    );
-                break;
-
-            default:
-                // Log para otros casos
-                if ($this->service['logs'])
-                    $this->logService->logToDatabase(
-                        $service,
-                        $plateNumber,
-                        'other',
-                        $json,
-                        ['message' => $mensaje],
-                        [],
-                        Carbon::parse($json['gpsDateTime'])->setTimezone('America/Lima')->format('Y-m-d H:i:s'),
-                        1,
-                    );
-                break;
-        }
-    }
-
-    /**
-     * Log errores generales.
-     *
-     * @param \Exception $e
-     */
-    protected function logError(\Exception $e)
-    {
-        $this->logService->logError('Comsatel', $e->getMessage(), [
-            'file' => $e->getFile(),
-            'line' => $e->getLine(),
-        ]);
-    }
-
-    /**
-     * Manejar excepciones de Request.
-     *
-     * @param RequestException $e
-     */
-    protected function handleRequestException(RequestException $e, $trama)
-    {
-        $this->logService->logError('Comsatel', 'RequestException: ' . $e->getMessage());
-        if ($e->hasResponse()) {
-            $response = $e->getResponse();
-            $body = $response->getBody()->getContents();
-            $this->logService->logToDatabase(
-                'Comsatel',
-                $trama[0]['vehiculoId'],
-                'error',
-                $trama[0],
-                ['message' => 'Error en la solicitud: ' . $body],
-                [],
-                Carbon::parse($trama[0]['gpsDateTime'])->setTimezone('America/Lima')->format('Y-m-d H:i:s'),
-                1,
-            );
+            return true;
+        } catch (TransferException $e) {
+            $r->failed($deviceId, $placa, 'Sin respuesta de Comsatel: ' . $e->getMessage());
+            return false;
         }
     }
 }
