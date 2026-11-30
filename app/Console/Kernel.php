@@ -235,7 +235,7 @@ class Kernel extends ConsoleKernel
 
         // Resumen de reenvio para el panel de cumplimiento. Cada 10 min:
         // el panel lee el resumen y nunca las colas.
-        $schedule->command('integrations:status')->everyTenMinutes()->withoutOverlapping();
+        $schedule->command('integrations:status')->everyTwoMinutes()->withoutOverlapping();
 
         // Regeneración de cámaras
         $schedule->command('device_cameras:regenerate')->everyMinute()->withoutOverlapping();

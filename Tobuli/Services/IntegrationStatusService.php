@@ -29,11 +29,15 @@ class IntegrationStatusService
         'sidersales' => 'sidersales',
         'unigis'     => 'unigis',
         'securitas'  => 'securitas',
+        'epscenter'  => 'epscenter',
     ];
 
     /** Minutos de atraso a partir de los cuales se considera problema. */
     public const AVISO_MIN = 30;
     public const CRITICO_MIN = 180;
+
+    /** Minutos sin posición para marcar «sin transmisión». */
+    public const SIN_TX_MIN = 60;
 
     /**
      * Recalcula el resumen completo.
@@ -67,6 +71,11 @@ class IntegrationStatusService
                 ->get()
                 ->keyBy('device_id');
 
+            $posiciones = DB::table('devices')
+                ->leftJoin('traccar_devices', 'devices.traccar_device_id', '=', 'traccar_devices.id')
+                ->whereIn('devices.id', $obligados)
+                ->pluck('traccar_devices.server_time', 'devices.id');
+
             $filas = [];
 
             foreach ($obligados as $deviceId) {
@@ -78,6 +87,7 @@ class IntegrationStatusService
                     'pending'     => $d ? (int) $d->pendientes : 0,
                     'oldest_at'   => $d ? $d->mas_vieja : null,
                     'last_at'     => $d ? $d->mas_nueva : null,
+                    'last_position_at' => $posiciones->get($deviceId),
                     'computed_at' => $ahora,
                     'created_at'  => $ahora,
                     'updated_at'  => $ahora,
@@ -88,7 +98,7 @@ class IntegrationStatusService
                 DB::table('integration_status')->upsert(
                     $lote,
                     ['device_id', 'integration'],
-                    ['pending', 'oldest_at', 'last_at', 'computed_at', 'updated_at']
+                    ['pending', 'oldest_at', 'last_at', 'last_position_at', 'computed_at', 'updated_at']
                 );
             }
 
@@ -110,10 +120,15 @@ class IntegrationStatusService
      * - sin pendientes            -> al dia
      * - pendientes recientes      -> en curso (normal, se estan enviando)
      * - pendientes con atraso     -> aviso / critico
+     * - sin pendientes y sin posición hace SIN_TX_MIN min -> sin_transmision
      */
-    public static function semaforo(?int $pending, $oldestAt): string
+    public static function semaforo(?int $pending, $oldestAt, $lastPositionAt = null): string
     {
         if (! $pending) {
+            if ($lastPositionAt && now()->diffInMinutes(\Carbon\Carbon::parse($lastPositionAt)) >= self::SIN_TX_MIN) {
+                return 'sin_transmision';
+            }
+
             return 'ok';
         }
 
