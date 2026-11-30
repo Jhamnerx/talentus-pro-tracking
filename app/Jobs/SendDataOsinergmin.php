@@ -4,7 +4,7 @@ namespace App\Jobs;
 
 use Carbon\Carbon;
 use GuzzleHttp\Client;
-use App\Services\LogService;
+use Tobuli\Services\Integrations\IntegrationReporter;
 use Illuminate\Bus\Queueable;
 use Ramsey\Uuid\Uuid;
 use Tobuli\Entities\Osinergmin;
@@ -46,9 +46,6 @@ class SendDataOsinergmin extends Job implements ShouldQueue
      *  problema global (token, IP, contrato) y se deja de borrar. */
     const MAX_POISON = 5;
 
-    /** Tope de logs de error en BD por corrida (evita inundar la tabla `logs`). */
-    const MAX_ERROR_LOGS = 50;
-
     /** Timeout por request a PMGO, en segundos. */
     const REQUEST_TIMEOUT = 30;
 
@@ -59,13 +56,14 @@ class SendDataOsinergmin extends Job implements ShouldQueue
     protected $batchSize;
     protected $service;
     protected $plates;
-    protected $logService;
     protected $userId;
 
     /** uuid enviado => datos de la fila local (id, imei) para log y borrado. */
     protected $meta = [];
     protected $poison = 0;
-    protected $errorLogs = 0;
+
+    /** Reporter del grupo (250 tramas) que se está enviando. */
+    protected $reporter;
     protected $deadline = PHP_INT_MAX;
 
     public $tries = 3;
@@ -84,15 +82,13 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
     public function handle()
     {
-        $this->logService = app(LogService::class);
-        $this->logService->setUserId($this->userId);
         $this->deadline = microtime(true) + ($this->timeout - self::DEADLINE_MARGIN);
 
         // Sin token PMGO rechaza el lote entero con 422: mejor no gastar la corrida.
         if (empty($this->service['token'])) {
-            $this->logService->logError('Osinergmin', 'Usuario sin token Osinergmin configurado, envio omitido', [
-                'user_id' => $this->userId,
-            ]);
+            (new IntegrationReporter('osinergmin', $this->userId))
+                ->failed(null, null, 'Usuario sin token Osinergmin configurado, envío omitido', 0)
+                ->flush();
             return;
         }
 
@@ -104,13 +100,6 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         $positions = Osinergmin::offset($this->offset)
             ->limit($this->batchSize)->whereIn('plate', $this->plates)
             ->with('device')->orderBy('created_at')->get();
-
-        $this->logService->logStart('Osinergmin', 'Iniciando procesamiento de tramas Osinergmin', [
-            'count'     => $positions->count(),
-            'offset'    => $this->offset,
-            'batchSize' => $this->batchSize,
-            'plates'    => $positions->pluck('plate')->unique()->values()->toArray(),
-        ]);
 
         if ($positions->isEmpty()) {
             return;
@@ -146,8 +135,9 @@ class SendDataOsinergmin extends Job implements ShouldQueue
             // El imei ya no viaja en la trama (no esta en el contrato del manual), pero
             // se guarda aparte porque la tabla de logs lo pide.
             $this->meta[$uuid] = [
-                'id'   => $position->id,
-                'imei' => optional($position->device)->imei,
+                'id'        => $position->id,
+                'imei'      => optional($position->device)->imei,
+                'device_id' => $position->device_id,
             ];
         }
 
@@ -200,14 +190,12 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
         foreach (array_chunk($tramas, self::CHUNK_SIZE) as $grupo) {
             if (microtime(true) >= $this->deadline) {
-                $this->logService->logError('Osinergmin', 'Lote cortado por deadline del job', [
-                    'user_id'    => $this->userId,
-                    'pendientes' => count($grupo),
-                ]);
-                break;
+                break; // las filas restantes quedan para el siguiente dispatch
             }
 
+            $this->reporter = (new IntegrationReporter('osinergmin', $this->userId))->request($grupo);
             $this->enviarTramas($client, $grupo);
+            $this->reporter->flush();
         }
     }
 
@@ -221,11 +209,10 @@ class SendDataOsinergmin extends Job implements ShouldQueue
                 'json' => $tramas,
             ]);
 
-            $this->actionAfterSend(
-                $response->getStatusCode(),
-                json_decode((string) $response->getBody(), true),
-                $tramas
-            );
+            $raw = (string) $response->getBody();
+            $this->reporter->response($response->getStatusCode(), $raw);
+
+            $this->actionAfterSend($response->getStatusCode(), json_decode($raw, true), $tramas);
         } catch (ConnectException $e) {
             // En Guzzle 7 ConnectException (timeout, conexion rechazada, DNS) ya no
             // hereda de RequestException: sin este catch el job revienta y el resto
@@ -257,11 +244,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
             return;
         }
 
-        $this->logService->logError('Osinergmin', 'Sin respuesta de PMGO: ' . $e->getMessage(), [
-            'tramas'    => count($tramas),
-            'placas'    => array_values(array_unique(array_column($tramas, 'plate'))),
-            'reintento' => $esReintento,
-        ]);
+        $this->fallaLote($tramas, 'Sin respuesta de PMGO: ' . $e->getMessage());
     }
 
     protected function pausar(int $segundos): void
@@ -272,9 +255,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
     protected function actionAfterSend(int $httpStatus, $body, array $tramas): void
     {
         if ($httpStatus < 200 || $httpStatus >= 300) {
-            $this->logService->logError('Osinergmin', "Respuesta inesperada de PMGO (HTTP {$httpStatus})", [
-                'tramas' => count($tramas),
-            ]);
+            $this->fallaLote($tramas, "Respuesta inesperada de PMGO (HTTP {$httpStatus})");
             return;
         }
 
@@ -302,20 +283,12 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
             if (is_null($item) || in_array($estado, self::OK_STATUSES, true)) {
                 $ok[] = $trama['uuid'];
-                $this->handleSuccess($trama, $item ?: ['status' => 'ACCEPTED', 'http' => $httpStatus]);
+                $this->reporter->sent($this->deviceOf($trama), $trama['plate']);
             } else {
                 $err[] = $trama['uuid'];
-                $this->handleError($trama, $item);
+                $this->reporter->discarded($this->deviceOf($trama), $trama['plate'], $this->motivo($item));
             }
         }
-
-        $this->logService->logStart('Osinergmin', 'Respuesta PMGO procesada', [
-            'http'       => $httpStatus,
-            'enviadas'   => count($tramas),
-            'aceptadas'  => count($ok),
-            'rechazadas' => count($err),
-            'metadata'   => $body['metadata'] ?? null,
-        ]);
 
         // Las aceptadas no se retransmiten (manual 4.1) y las rechazadas por contenido
         // fallarian igual en cada reintento: en ambos casos la fila sale de la tabla.
@@ -331,10 +304,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         $status = $e->getResponse()->getStatusCode();
         $body   = (string) $e->getResponse()->getBody();
 
-        $this->logService->logError('Osinergmin', "PMGO respondio HTTP {$status}", [
-            'tramas' => count($tramas),
-            'body'   => mb_substr($body, 0, 1000),
-        ]);
+        $this->reporter->response($status, $body);
 
         if ($status == 422) {
             $this->aislarTramaRechazada($client, $tramas, $body);
@@ -343,6 +313,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
         // 401/403 (token o IP fuera de la lista blanca) y 5xx no son culpa de la trama:
         // no se borra nada y se reintenta en el siguiente dispatch.
+        $this->fallaLote($tramas, "PMGO respondió HTTP {$status}");
     }
 
     /**
@@ -356,10 +327,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         if ($this->poison >= self::MAX_POISON) {
             // Ya no parece una fila puntual sino el token, la IP o el contrato:
             // se corta para no borrar tramas buenas.
-            $this->logService->logError('Osinergmin', 'Demasiados 422 seguidos, se aborta el aislamiento de tramas', [
-                'descartadas' => $this->poison,
-                'pendientes'  => count($tramas),
-            ]);
+            $this->fallaLote($tramas, 'Demasiados 422 seguidos (token, IP o contrato); no se descarta más');
             return;
         }
 
@@ -367,11 +335,11 @@ class SendDataOsinergmin extends Job implements ShouldQueue
             $this->poison++;
             $trama = $tramas[0];
 
-            $this->handleError($trama, [
-                'status' => 'ERROR',
-                'http'   => 422,
-                'body'   => mb_substr($body, 0, 500),
-            ]);
+            $this->reporter->discarded(
+                $this->deviceOf($trama),
+                $trama['plate'],
+                'Rechazada por PMGO (422): ' . mb_substr($body, 0, 150)
+            );
 
             $ids = $this->rowIds([$trama['uuid']]);
 
@@ -405,45 +373,27 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         return $ids;
     }
 
-    protected function handleSuccess(array $trama, $response): void
+    protected function fallaLote(array $tramas, string $motivo): void
     {
-        if (empty($this->service['logs'])) {
-            return;
+        foreach ($tramas as $trama) {
+            $this->reporter->failed($this->deviceOf($trama), $trama['plate'], $motivo);
         }
-
-        $this->logRow($trama, 'success', $response);
     }
 
-    protected function handleError(array $trama, $response): void
+    protected function deviceOf(array $trama): ?int
     {
-        // Los errores se guardan siempre, aunque el cliente tenga los logs apagados:
-        // es la unica pista de por que una trama no llego. Con tope por corrida.
-        if ($this->errorLogs >= self::MAX_ERROR_LOGS) {
-            return;
-        }
-
-        $this->errorLogs++;
-        $this->logRow($trama, 'error', $response ?: ['status' => 'ERROR']);
+        return $this->meta[$trama['uuid']]['device_id'] ?? null;
     }
 
-    protected function logRow(array $trama, string $status, $response): void
+    /** Motivo legible del rechazo de una trama en la respuesta de PMGO. */
+    protected function motivo(array $item): string
     {
-        try {
-            $this->logService->logToDatabase(
-                'Osinergmin',
-                $trama['plate'],
-                $status,
-                $trama,
-                ['message' => $response],
-                [],
-                Carbon::parse($trama['gpsDate'])->setTimezone('America/Lima')->format('Y-m-d H:i:s'),
-                $this->meta[$trama['uuid']]['imei'] ?? null
-            );
-        } catch (\Throwable $th) {
-            $this->logService->logError('Osinergmin', 'Error al registrar log en BD: ' . $th->getMessage(), [
-                'trama'    => $trama,
-                'response' => $response,
-            ]);
+        $detalle = $item['message'] ?? $item['errors'] ?? $item['error'] ?? null;
+
+        if (is_array($detalle)) {
+            $detalle = json_encode($detalle, JSON_UNESCAPED_UNICODE);
         }
+
+        return 'PMGO ' . ($item['status'] ?? 'ERROR') . ($detalle ? ': ' . $detalle : '');
     }
 }
