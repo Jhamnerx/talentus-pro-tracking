@@ -74,39 +74,39 @@ class SendDataComsatelJob implements ShouldQueue
         $deadline = microtime(true) + ($this->timeout - 25);
 
         try {
-        foreach ($positions as $position) {
-            if (microtime(true) >= $deadline) {
-                break; // el resto queda para la siguiente corrida
+            foreach ($positions as $position) {
+                if (microtime(true) >= $deadline) {
+                    break; // el resto queda para la siguiente corrida
+                }
+
+                $json = [
+                    'posicionId'   => $position->id,
+                    'vehiculoId'   => str_replace('-', '', $position->placa),
+                    'velocidad'    => intval($position->velocidad),
+                    'satelites'    => intval($position->satelites),
+                    'rumbo'        => intval($position->rumbo),
+                    'latitud'      => doubleval($position->latitud),
+                    'longitud'     => doubleval($position->longitud),
+                    'altitud'      => floatval($position->altitud),
+                    'gpsDateTime'  => Carbon::createFromTimestamp($position->timestamp)->format('YmdHis'),
+                    'sendDateTime' => gmdate('YmdHis'),
+                    'evento'       => intval($position->evento),
+                    'ignition'     => intval($position->ignition),
+                    'odometro'     => intval($position->odometro),
+                    'horometro'    => intval($position->horometro),
+                    'nivelBateria' => intval($position->batery_level),
+                    'valido'       => intval($position->valid),
+                    'fuente'       => $position->fuente,
+                ];
+
+                $enviadas[] = $json;
+
+                $seguir = $this->enviar($client, $url, $position, $json, $r);
+
+                if (! $seguir) {
+                    break; // sin conexión: el resto queda para la siguiente corrida
+                }
             }
-
-            $json = [
-                'posicionId'   => $position->id,
-                'vehiculoId'   => str_replace('-', '', $position->placa),
-                'velocidad'    => intval($position->velocidad),
-                'satelites'    => intval($position->satelites),
-                'rumbo'        => intval($position->rumbo),
-                'latitud'      => doubleval($position->latitud),
-                'longitud'     => doubleval($position->longitud),
-                'altitud'      => floatval($position->altitud),
-                'gpsDateTime'  => Carbon::createFromTimestamp($position->timestamp)->format('YmdHis'),
-                'sendDateTime' => gmdate('YmdHis'),
-                'evento'       => intval($position->evento),
-                'ignition'     => intval($position->ignition),
-                'odometro'     => intval($position->odometro),
-                'horometro'    => intval($position->horometro),
-                'nivelBateria' => intval($position->batery_level),
-                'valido'       => intval($position->valid),
-                'fuente'       => $position->fuente,
-            ];
-
-            $enviadas[] = $json;
-
-            $seguir = $this->enviar($client, $url, $position, $json, $r);
-
-            if (! $seguir) {
-                break; // sin conexión: el resto queda para la siguiente corrida
-            }
-        }
         } finally {
             $r->request($enviadas)->flush();
         }

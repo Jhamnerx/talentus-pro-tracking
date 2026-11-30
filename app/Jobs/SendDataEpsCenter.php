@@ -58,36 +58,36 @@ class SendDataEpsCenter implements ShouldQueue
         $reintentar = false;
 
         try {
-        foreach ($registros as $registro) {
-            if (microtime(true) >= $deadline) {
-                break; // el resto queda para la siguiente corrida
+            foreach ($registros as $registro) {
+                if (microtime(true) >= $deadline) {
+                    break; // el resto queda para la siguiente corrida
+                }
+
+                $params = [
+                    'id_empresa'    => $registro->id_empresa,
+                    'id_transporte' => $registro->id_transporte,
+                    'telefono'      => $registro->telefono,
+                    'latitud'       => $registro->latitud,
+                    'longitud'      => $registro->longitud,
+                    'fecha'         => $registro->fecha,
+                    'hora'          => $registro->hora,
+                    'velocidad'     => $registro->velocidad,
+                    'bateria'       => $registro->bateria,
+                    'mensaje'       => $registro->mensaje,
+                ];
+
+                $enviados[] = $params;
+                $resultado = $this->enviarRegistro($client, $registro, $params, $r);
+
+                if ($resultado === 'rate_limit') {
+                    $reintentar = true;
+                    break;
+                }
+
+                if ($resultado === 'sin_conexion') {
+                    break;
+                }
             }
-
-            $params = [
-                'id_empresa'    => $registro->id_empresa,
-                'id_transporte' => $registro->id_transporte,
-                'telefono'      => $registro->telefono,
-                'latitud'       => $registro->latitud,
-                'longitud'      => $registro->longitud,
-                'fecha'         => $registro->fecha,
-                'hora'          => $registro->hora,
-                'velocidad'     => $registro->velocidad,
-                'bateria'       => $registro->bateria,
-                'mensaje'       => $registro->mensaje,
-            ];
-
-            $enviados[] = $params;
-            $resultado = $this->enviarRegistro($client, $registro, $params, $r);
-
-            if ($resultado === 'rate_limit') {
-                $reintentar = true;
-                break;
-            }
-
-            if ($resultado === 'sin_conexion') {
-                break;
-            }
-        }
         } finally {
             $r->request($enviados)->flush();
         }

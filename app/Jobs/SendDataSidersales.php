@@ -88,27 +88,27 @@ class SendDataSidersales implements ShouldQueue
         $enviadas = [];
 
         try {
-        foreach ($tramas as $trama) {
-            if (microtime(true) >= $deadline) {
-                break; // el resto queda para el siguiente dispatch
+            foreach ($tramas as $trama) {
+                if (microtime(true) >= $deadline) {
+                    break; // el resto queda para el siguiente dispatch
+                }
+
+                $payload = [
+                    'placa'            => $trama->placa,
+                    'latitud'          => (string) $trama->latitud,
+                    'longitud'         => (string) $trama->longitud,
+                    'velocidadKPH'     => (string) $trama->velocidadKPH,
+                    'fechaHoraGPS'     => $trama->fechaHoraGPS,
+                    'rucTransportista' => $trama->rucTransportista,
+                    'ProveedorGPS'     => 'TALENTUS TECHNOLOGY SAC',
+                ];
+
+                $enviadas[] = $payload;
+
+                if (! $this->enviarTrama($client, $trama, $payload, $accessToken, $r)) {
+                    break; // sin conexión
+                }
             }
-
-            $payload = [
-                'placa'            => $trama->placa,
-                'latitud'          => (string) $trama->latitud,
-                'longitud'         => (string) $trama->longitud,
-                'velocidadKPH'     => (string) $trama->velocidadKPH,
-                'fechaHoraGPS'     => $trama->fechaHoraGPS,
-                'rucTransportista' => $trama->rucTransportista,
-                'ProveedorGPS'     => 'TALENTUS TECHNOLOGY SAC',
-            ];
-
-            $enviadas[] = $payload;
-
-            if (! $this->enviarTrama($client, $trama, $payload, $accessToken, $r)) {
-                break; // sin conexión
-            }
-        }
         } finally {
             $r->request($enviadas)->flush();
         }

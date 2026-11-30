@@ -77,46 +77,46 @@ class SendDataUnigisJob implements ShouldQueue
         $deadline = microtime(true) + ($this->timeout - 25);
 
         try {
-        foreach ($rows as $row) {
-            if (microtime(true) >= $deadline) {
-                break; // el resto queda para la siguiente corrida
-            }
+            foreach ($rows as $row) {
+                if (microtime(true) >= $deadline) {
+                    break; // el resto queda para la siguiente corrida
+                }
 
-            $payload = [
-                'dominio'              => $row->dominio,
-                'codigo'               => $row->codigo,
-                'latitud'              => $row->latitud,
-                'longitud'             => $row->longitud,
-                'altitud'              => $row->altitud,
-                'velocidad'            => $row->velocidad,
-                'fecha_hora_evento'    => $row->fecha_hora_evento,
-                'fecha_hora_recepcion' => $row->fecha_hora_recepcion,
-            ];
+                $payload = [
+                    'dominio'              => $row->dominio,
+                    'codigo'               => $row->codigo,
+                    'latitud'              => $row->latitud,
+                    'longitud'             => $row->longitud,
+                    'altitud'              => $row->altitud,
+                    'velocidad'            => $row->velocidad,
+                    'fecha_hora_evento'    => $row->fecha_hora_evento,
+                    'fecha_hora_recepcion' => $row->fecha_hora_recepcion,
+                ];
 
-            $enviados[] = $payload;
+                $enviados[] = $payload;
 
-            try {
-                $result = $client->loginYInsertarEvento($payload);
-            } catch (UnigisTransportException $e) {
-                // La posición no llegó: se conservan esta fila y las siguientes.
-                $r->failed($row->device_id, $row->dominio, 'Fallo de transporte con UNIGIS: ' . $e->getMessage());
+                try {
+                    $result = $client->loginYInsertarEvento($payload);
+                } catch (UnigisTransportException $e) {
+                    // La posición no llegó: se conservan esta fila y las siguientes.
+                    $r->failed($row->device_id, $row->dominio, 'Fallo de transporte con UNIGIS: ' . $e->getMessage());
+                    $r->response(null, $client->lastResponse());
+                    throw $e;
+                }
+
                 $r->response(null, $client->lastResponse());
-                throw $e;
+
+                if ($result > 0) {
+                    $r->sent($row->device_id, $row->dominio);
+                } elseif ($result === 0) {
+                    $r->discarded($row->device_id, $row->dominio, 'Vehículo deshabilitado en UNIGIS');
+                } else {
+                    $r->discarded($row->device_id, $row->dominio, 'Rechazada por UNIGIS (código ' . $result . ')');
+                }
+
+                // En los tres casos UNIGIS ya respondió: la fila sale de la cola.
+                $row->delete();
             }
-
-            $r->response(null, $client->lastResponse());
-
-            if ($result > 0) {
-                $r->sent($row->device_id, $row->dominio);
-            } elseif ($result === 0) {
-                $r->discarded($row->device_id, $row->dominio, 'Vehículo deshabilitado en UNIGIS');
-            } else {
-                $r->discarded($row->device_id, $row->dominio, 'Rechazada por UNIGIS (código ' . $result . ')');
-            }
-
-            // En los tres casos UNIGIS ya respondió: la fila sale de la cola.
-            $row->delete();
-        }
         } finally {
             $r->request($enviados)->flush();
         }
