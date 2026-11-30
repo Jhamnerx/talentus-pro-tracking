@@ -74,8 +74,14 @@ class SendDataUnigisJob implements ShouldQueue
 
         $r = new IntegrationReporter('unigis', $this->userId);
         $enviados = [];
+        $deadline = microtime(true) + ($this->timeout - 25);
 
+        try {
         foreach ($rows as $row) {
+            if (microtime(true) >= $deadline) {
+                break; // el resto queda para la siguiente corrida
+            }
+
             $payload = [
                 'dominio'              => $row->dominio,
                 'codigo'               => $row->codigo,
@@ -94,7 +100,7 @@ class SendDataUnigisJob implements ShouldQueue
             } catch (UnigisTransportException $e) {
                 // La posición no llegó: se conservan esta fila y las siguientes.
                 $r->failed($row->device_id, $row->dominio, 'Fallo de transporte con UNIGIS: ' . $e->getMessage());
-                $r->request($enviados)->response(null, $client->lastResponse())->flush();
+                $r->response(null, $client->lastResponse());
                 throw $e;
             }
 
@@ -111,7 +117,8 @@ class SendDataUnigisJob implements ShouldQueue
             // En los tres casos UNIGIS ya respondió: la fila sale de la cola.
             $row->delete();
         }
-
-        $r->request($enviados)->flush();
+        } finally {
+            $r->request($enviados)->flush();
+        }
     }
 }

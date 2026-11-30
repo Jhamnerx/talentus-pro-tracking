@@ -44,6 +44,13 @@ class SendDataComsatelJob implements ShouldQueue
         $this->onQueue('web-services-comsatel');
     }
 
+    public function failed(\Throwable $exception)
+    {
+        (new IntegrationReporter('consatel', $this->userId))
+            ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
+            ->flush();
+    }
+
     public function handle()
     {
         $positions = Comsatel::offset($this->offset)
@@ -64,8 +71,14 @@ class SendDataComsatelJob implements ShouldQueue
         $client = new Client(['connect_timeout' => 10, 'timeout' => 20, 'force_ip_resolve' => 'v4']);
 
         $enviadas = [];
+        $deadline = microtime(true) + ($this->timeout - 25);
 
+        try {
         foreach ($positions as $position) {
+            if (microtime(true) >= $deadline) {
+                break; // el resto queda para la siguiente corrida
+            }
+
             $json = [
                 'posicionId'   => $position->id,
                 'vehiculoId'   => str_replace('-', '', $position->placa),
@@ -94,8 +107,9 @@ class SendDataComsatelJob implements ShouldQueue
                 break; // sin conexión: el resto queda para la siguiente corrida
             }
         }
-
-        $r->request($enviadas)->flush();
+        } finally {
+            $r->request($enviadas)->flush();
+        }
     }
 
     /** @return bool false si no hay conexión con Comsatel (cortar la corrida). */

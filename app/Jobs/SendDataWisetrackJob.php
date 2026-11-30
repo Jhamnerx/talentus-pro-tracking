@@ -93,6 +93,15 @@ class SendDataWisetrackJob implements ShouldQueue
         $r = (new IntegrationReporter('wisetrack', $this->userId))->request($tramas);
 
         try {
+            $this->enviarGrupo($r, $tramas);
+        } finally {
+            $r->flush();
+        }
+    }
+
+    private function enviarGrupo(IntegrationReporter $r, array $tramas): void
+    {
+        try {
             // IPv4 forzado (autorizan por IP) y timeouts explícitos.
             $client = new Client([
                 'verify'           => false,
@@ -116,16 +125,29 @@ class SendDataWisetrackJob implements ShouldQueue
         } catch (RequestException $e) {
             if ($e->hasResponse()) {
                 $code = $e->getResponse()->getStatusCode();
-                $r->response($code, (string) $e->getResponse()->getBody());
-                $this->fallaLote($r, $tramas, 'Wisetrack respondió HTTP ' . $code);
+                $body = (string) $e->getResponse()->getBody();
+                $r->response($code, $body);
+
+                if ($code >= 400 && $code < 500 && ! in_array($code, [401, 403, 408, 429], true)) {
+                    // Rechazo por contenido: se descarta el grupo
+                    WiseTrack::destroy(array_column($tramas, 'id'));
+
+                    foreach ($tramas as $trama) {
+                        $r->discarded(
+                            $this->devices[$trama['id']] ?? null,
+                            $trama['patente'],
+                            'Wisetrack HTTP ' . $code . ': ' . mb_substr($body, 0, 150)
+                        );
+                    }
+                } else {
+                    $this->fallaLote($r, $tramas, 'Wisetrack respondió HTTP ' . $code);
+                }
             } else {
                 $this->fallaLote($r, $tramas, 'Sin respuesta de Wisetrack: ' . $e->getMessage());
             }
         } catch (TransferException $e) {
             $this->fallaLote($r, $tramas, 'Sin respuesta de Wisetrack: ' . $e->getMessage());
         }
-
-        $r->flush();
     }
 
     public function actionAfterSend(array $tramas, $response, IntegrationReporter $r): void

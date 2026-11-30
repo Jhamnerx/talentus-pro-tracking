@@ -6,6 +6,7 @@ use GuzzleHttp\Client;
 use Illuminate\Bus\Queueable;
 use Tobuli\Entities\Sidersales;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Queue\InteractsWithQueue;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\TransferException;
@@ -46,6 +47,13 @@ class SendDataSidersales implements ShouldQueue
         $this->onQueue('web-services-sidersales');
     }
 
+    public function failed(\Throwable $exception)
+    {
+        (new IntegrationReporter('sidersales', $this->userId))
+            ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
+            ->flush();
+    }
+
     public function handle()
     {
         $r = new IntegrationReporter('sidersales', $this->userId);
@@ -79,6 +87,7 @@ class SendDataSidersales implements ShouldQueue
         $deadline = microtime(true) + ($this->timeout - self::DEADLINE_MARGIN);
         $enviadas = [];
 
+        try {
         foreach ($tramas as $trama) {
             if (microtime(true) >= $deadline) {
                 break; // el resto queda para el siguiente dispatch
@@ -100,8 +109,9 @@ class SendDataSidersales implements ShouldQueue
                 break; // sin conexión
             }
         }
-
-        $r->request($enviadas)->flush();
+        } finally {
+            $r->request($enviadas)->flush();
+        }
     }
 
     /** @return bool false si no hay conexión (cortar la corrida). */
@@ -138,6 +148,13 @@ class SendDataSidersales implements ShouldQueue
             $code = $e->getResponse()->getStatusCode();
             $body = (string) $e->getResponse()->getBody();
             $r->response($code, $body);
+
+            if ($code === 401) {
+                // Token vencido o revocado: se descarta para que el próximo job pida uno nuevo
+                Cache::forget(SidersalesTokenService::cacheKey((int) $this->userId));
+                $r->failed($deviceId, $trama->placa, 'Sidersales HTTP 401: token rechazado, se renovará');
+                return false;
+            }
 
             if ($code >= 400 && $code < 500 && ! in_array($code, self::RETRY_4XX, true)) {
                 $trama->delete();

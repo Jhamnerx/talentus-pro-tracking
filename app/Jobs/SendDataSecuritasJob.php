@@ -187,7 +187,13 @@ class SendDataSecuritasJob implements ShouldQueue
                 throw new \RuntimeException('Tope de peticiones de aislamiento alcanzado; se conservan las filas pendientes.');
             }
 
-            if ($this->post($part) !== 200) {
+            $status = $this->post($part);
+
+            if (in_array($status, [401, 403, 408, 429], true)) {
+                throw new \RuntimeException("GlobalAVL respondió {$status} durante el aislamiento; se conservan las filas");
+            }
+
+            if ($status !== 200) {
                 $this->isolate($part);
             }
         }

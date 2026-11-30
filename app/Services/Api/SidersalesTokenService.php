@@ -3,6 +3,7 @@
 namespace App\Services\Api;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use Illuminate\Support\Facades\Cache;
 
@@ -66,7 +67,7 @@ class SidersalesTokenService
         try {
             // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
             // del servidor; por IPv6 responden 403 o cortan la conexion.
-            $client   = new Client(['verify' => false, 'force_ip_resolve' => 'v4']);
+            $client   = new Client(['verify' => false, 'force_ip_resolve' => 'v4', 'connect_timeout' => 10, 'timeout' => 20]);
             $response = $client->post(self::TOKEN_URL, [
                 'form_params' => [
                     'grant_type'    => 'client_credentials',
@@ -94,6 +95,9 @@ class SidersalesTokenService
                 : $e->getMessage();
 
             throw new \RuntimeException("Error al renovar token Sidersales para usuario {$userId}: {$message}", 0, $e);
+        } catch (GuzzleException $e) {
+            // ConnectException / TransferException: sin respuesta (red, timeout, DNS)
+            throw new \RuntimeException("Error al renovar token Sidersales para usuario {$userId}: {$e->getMessage()}", 0, $e);
         }
     }
 

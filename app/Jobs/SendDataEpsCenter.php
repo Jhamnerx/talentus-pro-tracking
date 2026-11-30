@@ -54,8 +54,15 @@ class SendDataEpsCenter implements ShouldQueue
         $client = new Client(['verify' => false, 'connect_timeout' => 10, 'timeout' => 20, 'force_ip_resolve' => 'v4']);
 
         $enviados = [];
+        $deadline = microtime(true) + ($this->timeout - 25);
+        $reintentar = false;
 
+        try {
         foreach ($registros as $registro) {
+            if (microtime(true) >= $deadline) {
+                break; // el resto queda para la siguiente corrida
+            }
+
             $params = [
                 'id_empresa'    => $registro->id_empresa,
                 'id_transporte' => $registro->id_transporte,
@@ -73,17 +80,28 @@ class SendDataEpsCenter implements ShouldQueue
             $resultado = $this->enviarRegistro($client, $registro, $params, $r);
 
             if ($resultado === 'rate_limit') {
-                $r->request($enviados)->flush();
-                $this->release(60);
-                return;
+                $reintentar = true;
+                break;
             }
 
             if ($resultado === 'sin_conexion') {
                 break;
             }
         }
+        } finally {
+            $r->request($enviados)->flush();
+        }
 
-        $r->request($enviados)->flush();
+        if ($reintentar) {
+            $this->release(60);
+        }
+    }
+
+    public function failed(\Throwable $exception)
+    {
+        (new IntegrationReporter('epscenter', $this->userId))
+            ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
+            ->flush();
     }
 
     /** @return string ok | rate_limit | sin_conexion */
