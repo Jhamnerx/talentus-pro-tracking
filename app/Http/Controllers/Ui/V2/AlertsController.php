@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ui\V2;
 
 use CustomFacades\ModalHelpers\AlertModalHelper;
+use CustomFacades\ModalHelpers\CustomEventModalHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
@@ -541,6 +542,55 @@ class AlertsController extends BaseController
         }
 
         return response()->json(['ok' => true, 'commands' => $out]);
+    }
+
+    /**
+     * Eventos del disparador "Eventos personalizados" segun los vehiculos
+     * marcados, como el legacy (alerts/custom_events): los del sistema
+     * (user_id NULL, los que crea el admin) y los propios del usuario, en
+     * ambos casos solo de los protocolos de esos vehiculos. El catalogo de
+     * meta/editData no sirve: se arma con los vehiculos de la alerta
+     * guardada, asi que al crear salia vacio.
+     */
+    public function customEvents(Request $request): JsonResponse
+    {
+        $user = $this->user;
+        if (! $user || ! $user->perm('alerts', 'view')) {
+            return response()->json(['ok' => false], 403);
+        }
+
+        $ids = array_values(array_filter(array_map('intval', (array) $request->get('devices', []))));
+        if (! $ids) {
+            return response()->json(['ok' => true, 'items' => []]);
+        }
+
+        try {
+            CustomEventModalHelper::setUser($user);
+            $groups = CustomEventModalHelper::getGroupedEvents(
+                $user->devices()->whereIn('devices.id', $ids)
+            );
+        } catch (\Throwable $e) {
+            return response()->json([
+                'ok'      => false,
+                'error'   => 'custom_events_failed',
+                'message' => $e->getMessage(),
+            ], $this->statusFor($e));
+        }
+
+        // Plano con group_id/group: el picker del modal lo pinta agrupado.
+        $items = [];
+        foreach ($groups as $gi => $g) {
+            foreach ((array) $g['items'] as $id => $title) {
+                $items[] = [
+                    'id'       => (int) $id,
+                    'name'     => (string) $title,
+                    'group_id' => $gi + 1,
+                    'group'    => (string) $g['name'],
+                ];
+            }
+        }
+
+        return response()->json(['ok' => true, 'items' => $items]);
     }
 
     /**
