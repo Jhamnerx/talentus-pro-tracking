@@ -47,7 +47,7 @@ class SendDataWisetrackJob implements ShouldQueue
 
     public function failed(\Throwable $exception)
     {
-        (new IntegrationReporter('wisetrack', $this->userId))
+        (new IntegrationReporter('wisetrack', $this->userId, ! empty($this->service['logs'])))
             ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
             ->flush();
     }
@@ -90,7 +90,7 @@ class SendDataWisetrackJob implements ShouldQueue
 
     public function enviarTramas(array $tramas): void
     {
-        $r = (new IntegrationReporter('wisetrack', $this->userId))->request($tramas);
+        $r = (new IntegrationReporter('wisetrack', $this->userId, ! empty($this->service['logs'])))->request($tramas);
 
         try {
             $this->enviarGrupo($r, $tramas);

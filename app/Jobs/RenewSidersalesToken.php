@@ -32,7 +32,7 @@ class RenewSidersalesToken implements ShouldQueue
             try {
                 $tokenService->refreshToken($user->id, $service);
             } catch (\RuntimeException $e) {
-                (new \Tobuli\Services\Integrations\IntegrationReporter('sidersales', $user->id))
+                (new \Tobuli\Services\Integrations\IntegrationReporter('sidersales', $user->id, ! empty($service['logs'])))
                     ->failed(null, null, 'No se pudo renovar el token: ' . $e->getMessage(), 0)
                     ->flush();
             }

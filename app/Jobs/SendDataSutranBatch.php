@@ -51,7 +51,7 @@ class SendDataSutranBatch implements ShouldQueue
             ->get();
 
         $tramas = [];
-        $locales = new IntegrationReporter('mtc', $this->userId);
+        $locales = new IntegrationReporter('mtc', $this->userId, ! empty($this->service['logs']));
 
         foreach ($positions as $position) {
             $deviceId = optional($position->device)->id;
@@ -86,7 +86,7 @@ class SendDataSutranBatch implements ShouldQueue
         $token = $this->service['token'] ?? null;
 
         if (empty($token) && $tramas) {
-            (new IntegrationReporter('mtc', $this->userId))
+            (new IntegrationReporter('mtc', $this->userId, ! empty($this->service['logs'])))
                 ->failed(null, null, 'Usuario sin token SUTRAN configurado, envío omitido', 0)
                 ->flush();
             return;
@@ -100,7 +100,7 @@ class SendDataSutranBatch implements ShouldQueue
 
     public function enviarTramas(array $tramas, $token): void
     {
-        $r = (new IntegrationReporter('mtc', $this->userId))->request($tramas);
+        $r = (new IntegrationReporter('mtc', $this->userId, ! empty($this->service['logs'])))->request($tramas);
 
         try {
             // Timeouts explícitos (sin ellos Guzzle espera para siempre) e IPv4

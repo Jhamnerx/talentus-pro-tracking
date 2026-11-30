@@ -105,7 +105,7 @@ class SendDataMininter implements ShouldQueue
         // IPv4 forzado: el receptor autoriza por IP y solo tiene registrada la IPv4.
         $client = new Client(['verify' => false, 'timeout' => 15, 'connect_timeout' => 5, 'force_ip_resolve' => 'v4']);
 
-        $r = (new IntegrationReporter('mininter', $this->userId))->request($payloads);
+        $r = (new IntegrationReporter('mininter', $this->userId, ! empty($this->service['logs'])))->request($payloads);
 
         $borrar = [];
 

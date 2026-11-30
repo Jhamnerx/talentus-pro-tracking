@@ -13,6 +13,10 @@ use Tobuli\Entities\WebservicesLogs;
  * y al final flush() escribe UNA fila en `logs` y un upsert por vehículo en
  * `integration_send_stats`. flush() nunca lanza: un fallo al registrar no debe
  * romper el envío.
+ *
+ * La fila de `logs` respeta la casilla «Logs» del usuario en sus webservices
+ * ($writeLog). Las stats se escriben siempre: alimentan el panel de
+ * cumplimiento, que debe ver los fallos aunque el usuario no guarde logs.
  */
 class IntegrationReporter
 {
@@ -37,6 +41,7 @@ class IntegrationReporter
 
     private string $integration;
     private ?int $userId;
+    private bool $writeLog;
 
     private array $request = [];
     private ?int $httpCode = null;
@@ -54,10 +59,11 @@ class IntegrationReporter
     /** device_id => [sent, discarded, errors, last_error, last_discard] */
     private array $devices = [];
 
-    public function __construct(string $integration, ?int $userId = null)
+    public function __construct(string $integration, ?int $userId = null, bool $writeLog = true)
     {
         $this->integration = $integration;
         $this->userId = $userId;
+        $this->writeLog = $writeLog;
     }
 
     /** Muestra de lo enviado: total + primeras 5 tramas, sin secretos. */
@@ -134,7 +140,9 @@ class IntegrationReporter
 
         // Por separado: si falla el log no se pierden las stats, y viceversa
         try {
-            $this->writeLog();
+            if ($this->writeLog) {
+                $this->writeLog();
+            }
         } catch (\Throwable $e) {
             report($e);
         }

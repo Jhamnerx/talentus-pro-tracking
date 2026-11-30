@@ -67,7 +67,7 @@ class SendDataSecuritasJob implements ShouldQueue
 
     public function failed(\Throwable $exception)
     {
-        (new IntegrationReporter('securitas', $this->userId))
+        (new IntegrationReporter('securitas', $this->userId, ! empty($this->service['logs'])))
             ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
             ->flush();
     }
@@ -85,7 +85,7 @@ class SendDataSecuritasJob implements ShouldQueue
         }
 
         $this->client = new SecuritasClient($this->service['url'], $this->service['api_key']);
-        $this->reporter = (new IntegrationReporter('securitas', $this->userId))
+        $this->reporter = (new IntegrationReporter('securitas', $this->userId, ! empty($this->service['logs'])))
             ->request($rows->map(fn (Securitas $row) => $row->event())->all());
 
         try {

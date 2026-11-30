@@ -49,14 +49,14 @@ class SendDataSidersales implements ShouldQueue
 
     public function failed(\Throwable $exception)
     {
-        (new IntegrationReporter('sidersales', $this->userId))
+        (new IntegrationReporter('sidersales', $this->userId, ! empty($this->service['logs'])))
             ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
             ->flush();
     }
 
     public function handle()
     {
-        $r = new IntegrationReporter('sidersales', $this->userId);
+        $r = new IntegrationReporter('sidersales', $this->userId, ! empty($this->service['logs']));
 
         try {
             $accessToken = app(SidersalesTokenService::class)->getToken($this->userId, $this->service);

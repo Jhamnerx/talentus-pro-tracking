@@ -46,7 +46,7 @@ class SendDataComsatelJob implements ShouldQueue
 
     public function failed(\Throwable $exception)
     {
-        (new IntegrationReporter('consatel', $this->userId))
+        (new IntegrationReporter('consatel', $this->userId, ! empty($this->service['logs'])))
             ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
             ->flush();
     }
@@ -65,7 +65,7 @@ class SendDataComsatelJob implements ShouldQueue
         }
 
         $url = config('app.url_comsatel_prod');
-        $r = new IntegrationReporter('consatel', $this->userId);
+        $r = new IntegrationReporter('consatel', $this->userId, ! empty($this->service['logs']));
 
         // IPv4 forzado (autorizan por IP) y timeouts explícitos.
         $client = new Client(['connect_timeout' => 10, 'timeout' => 20, 'force_ip_resolve' => 'v4']);

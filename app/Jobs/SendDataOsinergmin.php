@@ -86,7 +86,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
         // Sin token PMGO rechaza el lote entero con 422: mejor no gastar la corrida.
         if (empty($this->service['token'])) {
-            (new IntegrationReporter('osinergmin', $this->userId))
+            (new IntegrationReporter('osinergmin', $this->userId, ! empty($this->service['logs'])))
                 ->failed(null, null, 'Usuario sin token Osinergmin configurado, envío omitido', 0)
                 ->flush();
             return;
@@ -193,7 +193,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
                 break; // las filas restantes quedan para el siguiente dispatch
             }
 
-            $this->reporter = (new IntegrationReporter('osinergmin', $this->userId))->request($grupo);
+            $this->reporter = (new IntegrationReporter('osinergmin', $this->userId, ! empty($this->service['logs'])))->request($grupo);
             $this->enviarTramas($client, $grupo);
             $this->reporter->flush();
         }

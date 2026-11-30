@@ -49,7 +49,7 @@ class SendDataUnigisJob implements ShouldQueue
 
     public function failed(\Throwable $exception)
     {
-        (new IntegrationReporter('unigis', $this->userId))
+        (new IntegrationReporter('unigis', $this->userId, ! empty($this->service['logs'])))
             ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
             ->flush();
     }
@@ -72,7 +72,7 @@ class SendDataUnigisJob implements ShouldQueue
             $this->service['password']
         );
 
-        $r = new IntegrationReporter('unigis', $this->userId);
+        $r = new IntegrationReporter('unigis', $this->userId, ! empty($this->service['logs']));
         $enviados = [];
         $deadline = microtime(true) + ($this->timeout - 25);
 

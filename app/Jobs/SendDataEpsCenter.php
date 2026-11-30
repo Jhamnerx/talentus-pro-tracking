@@ -48,7 +48,7 @@ class SendDataEpsCenter implements ShouldQueue
             ->limit($this->batchSize)
             ->get();
 
-        $r = new IntegrationReporter('epscenter', $this->userId);
+        $r = new IntegrationReporter('epscenter', $this->userId, ! empty($this->service['logs']));
 
         // IPv4 forzado (autorizan por IP) y timeouts explícitos.
         $client = new Client(['verify' => false, 'connect_timeout' => 10, 'timeout' => 20, 'force_ip_resolve' => 'v4']);
@@ -99,7 +99,7 @@ class SendDataEpsCenter implements ShouldQueue
 
     public function failed(\Throwable $exception)
     {
-        (new IntegrationReporter('epscenter', $this->userId))
+        (new IntegrationReporter('epscenter', $this->userId, ! empty($this->service['logs'])))
             ->failed(null, null, 'Job fallido definitivamente: ' . $exception->getMessage(), 0)
             ->flush();
     }
