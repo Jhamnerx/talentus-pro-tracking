@@ -119,6 +119,9 @@ class UnigisSoapClient
         $context = stream_context_create([
             'http' => ['timeout' => $this->timeout],
             'ssl'  => ['verify_peer' => true, 'verify_peer_name' => true],
+            // IPv4 forzado: bindto 0.0.0.0 obliga a salir por la IPv4 del servidor, que es la
+            // que autorizan los receptores; por IPv6 responden 403 o cortan la conexion.
+            'socket' => ['bindto' => '0.0.0.0:0'],
         ]);
 
         try {

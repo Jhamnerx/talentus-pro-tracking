@@ -107,10 +107,13 @@ class SendDataSutranBatch implements ShouldQueue
             // Sin timeout explicito Guzzle usa 0 = infinito: si SUTRAN deja de responder
             // a medias, el worker se queda bloqueado en el socket para siempre y ni
             // queue:restart ni SIGTERM lo sacan de ahi (hay que matarlo con SIGKILL).
+            // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
+            // del servidor; por IPv6 responden 403 o cortan la conexion.
             $client = new Client([
-                'verify'          => false,
-                'connect_timeout' => 10,
-                'timeout'         => 30,
+                'verify'           => false,
+                'connect_timeout'  => 10,
+                'timeout'          => 30,
+                'force_ip_resolve' => 'v4',
             ]);
             $response = $client->request('POST', $ip_sutran, [
                 'headers' => [

@@ -113,7 +113,9 @@ class SendDataComsatelJob implements ShouldQueue
     protected function sendToComsatel($trama, $url)
     {
 
-        $client = new Client();
+        // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
+        // del servidor; por IPv6 responden 403 o cortan la conexion.
+        $client = new Client(['force_ip_resolve' => 'v4']);
 
         try {
             $response = $client->post($url, [
