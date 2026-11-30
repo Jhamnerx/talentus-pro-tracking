@@ -317,10 +317,9 @@
     var menu = document.getElementById("tp-live-providers-menu");
     if (menu)
       menu.querySelectorAll("[data-map-id]").forEach(function (b) {
-        b.setAttribute(
-          "aria-selected",
-          b.getAttribute("data-map-id") === id ? "true" : "false",
-        );
+        var on = b.getAttribute("data-map-id") === id;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
       });
   }
   function buildBaseMenu() {
@@ -328,8 +327,14 @@
     if (!menu) return;
     menu.innerHTML = Object.keys(state.baseLayers)
       .map(function (id) {
+        // El mapa base ya se puso antes de crear el menú: se marca aquí.
+        var on = id === state.currentBase;
         return (
-          '<button type="button" class="tp-menu__item" data-map-id="' +
+          '<button type="button" role="menuitemradio" aria-checked="' +
+          (on ? "true" : "false") +
+          '" class="tp-menu__item' +
+          (on ? " is-active" : "") +
+          '" data-map-id="' +
           id +
           '">' +
           esc(state.baseLayers[id].name) +

@@ -159,6 +159,19 @@ body.tp-app-body {
 .tp-menu__item:hover {
   background: var(--surface-sunken);
 }
+/* Opción elegida en menús de radio (selector de mapa base de Live/Historial) */
+.tp-menu__item[role="menuitemradio"][aria-checked="true"] {
+  background: var(--brand-bg-subtle);
+  color: var(--brand-600, var(--fg-primary));
+  font-weight: 600;
+}
+.tp-menu__item[role="menuitemradio"][aria-checked="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  padding-left: var(--sp-2);
+  color: var(--brand-500);
+  font-weight: 700;
+}
 .tp-menu__item-main {
   flex: 1;
   min-width: 0;

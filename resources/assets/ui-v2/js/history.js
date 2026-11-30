@@ -324,7 +324,7 @@
     var menu = $("#tp-hist-providers-menu"); if (!menu) return;
     menu.innerHTML = Object.keys(state.baseLayers).map(function (id) { return '<button type="button" role="menuitemradio" aria-checked="' +
       (id === state.currentBase ? "true" : "false") +
-      '" class="tp-menu__item" data-map-id="' + id + '">' + esc(state.baseLayers[id].name) + "</button>"; }).join("");
+      '" class="tp-menu__item' + (id === state.currentBase ? " is-active" : "") + '" data-map-id="' + id + '">' + esc(state.baseLayers[id].name) + "</button>"; }).join("");
     menu.addEventListener("click", function (e) { var b = e.target.closest("[data-map-id]"); if (!b) return; var id = b.getAttribute("data-map-id"); setBaseLayer(id); persistMapId(id); menu.hidden = true; });
   }
   function persistMapId(id) { try { var fd = new FormData(); fd.append("key", "tp_map_id"); fd.append("value", String(id)); fetch("/ui/v2/api/preferences", { method: "POST", body: fd, credentials: "same-origin", headers: { "X-CSRF-TOKEN": csrf() } }).catch(function () {}); } catch (e) {} }
