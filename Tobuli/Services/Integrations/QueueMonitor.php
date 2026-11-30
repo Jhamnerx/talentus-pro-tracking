@@ -48,6 +48,10 @@ class QueueMonitor
         });
 
         Queue::after(function (JobProcessed $event) {
+            if (! array_key_exists($event->job->getQueue(), self::QUEUES)) {
+                return;
+            }
+
             self::safe(function () use ($event) {
                 $queue = $event->job->getQueue();
                 $redis = Redis::connection();
@@ -60,6 +64,10 @@ class QueueMonitor
         });
 
         Queue::failing(function (JobFailed $event) {
+            if (! array_key_exists($event->job->getQueue(), self::QUEUES)) {
+                return;
+            }
+
             self::safe(function () use ($event) {
                 $key = 'qmon:fail:' . $event->job->getQueue() . ':' . now()->format('YmdH');
                 $redis = Redis::connection();
@@ -114,7 +122,7 @@ class QueueMonitor
             if ((int) $ts >= $now - self::WORKER_TTL) {
                 $workers++;
             } else {
-                $redis->hdel('qmon:workers:' . $queue, [$worker]);
+                $redis->hdel('qmon:workers:' . $queue, $worker);
             }
         }
 

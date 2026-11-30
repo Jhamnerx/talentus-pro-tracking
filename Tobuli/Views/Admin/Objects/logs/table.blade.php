@@ -119,30 +119,34 @@
 </div>
 
 <script>
-    document.addEventListener('click', function(e) {
-        var btn = e.target.closest('.btn-show-json');
-        if (!btn) return;
-        var raw = atob(btn.getAttribute('data-json'));
-        var pretty;
-        try {
-            pretty = JSON.stringify(JSON.parse(raw), null, 2);
-        } catch (err) {
-            pretty = raw;
-        }
-        document.getElementById('json-log-content').textContent = pretty;
-        document.getElementById('modal-json-log').classList.add('in');
-        document.getElementById('modal-json-log').style.display = 'block';
-        document.body.classList.add('modal-open');
-    });
+    if (! window.__wsLogsJsonBound) {
+        window.__wsLogsJsonBound = true;
 
-    document.addEventListener('click', function(e) {
-        if (e.target.closest('[data-dismiss="modal"]') || e.target.id === 'modal-json-log') {
-            var modal = document.getElementById('modal-json-log');
-            if (modal) {
-                modal.classList.remove('in');
-                modal.style.display = 'none';
-                document.body.classList.remove('modal-open');
+        document.addEventListener('click', function(e) {
+            var btn = e.target.closest('.btn-show-json');
+            if (!btn) return;
+            var raw = new TextDecoder().decode(Uint8Array.from(atob(btn.getAttribute('data-json')), function(c) { return c.charCodeAt(0); }));
+            var pretty;
+            try {
+                pretty = JSON.stringify(JSON.parse(raw), null, 2);
+            } catch (err) {
+                pretty = raw;
             }
-        }
-    });
+            document.getElementById('json-log-content').textContent = pretty;
+            document.getElementById('modal-json-log').classList.add('in');
+            document.getElementById('modal-json-log').style.display = 'block';
+            document.body.classList.add('modal-open');
+        });
+
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('[data-dismiss="modal"]') || e.target.id === 'modal-json-log') {
+                var modal = document.getElementById('modal-json-log');
+                if (modal) {
+                    modal.classList.remove('in');
+                    modal.style.display = 'none';
+                    document.body.classList.remove('modal-open');
+                }
+            }
+        });
+    }
 </script>

@@ -1,4 +1,3 @@
-```blade
 @extends('admin::Layouts.default')
 
 @section('content')
@@ -7,9 +6,6 @@
         <div class="panel-heading">
             <div class="panel-title">
                 {{ trans('admin.integrations_status') }}
-                @if ($calculado)
-                    <small class="text-muted">· {{ trans('front.last_update') }}: {{ $calculado }}</small>
-                @endif
             </div>
 
             <div class="panel-form">
@@ -53,9 +49,27 @@
             }
         }, 30000);
 
+        // Colas con los fallos desplegados: se reaplican tras cada refresco
+        var failedOpen = {};
+
+        function reapplyFailed() {
+            $('[data-failed]').each(function () {
+                $(this).css('display', failedOpen[$(this).data('failed')] ? 'table-row' : 'none');
+            });
+        }
+
         $(document).on('click', '[data-toggle-failed]', function () {
-            $('[data-failed="' + $(this).data('toggle-failed') + '"]').toggle();
+            var queue = $(this).data('toggle-failed');
+            failedOpen[queue] = ! failedOpen[queue];
+            reapplyFailed();
+        });
+
+        $(function () {
+            var node = document.querySelector('#table_integrations_status [data-table]');
+
+            if (node && window.MutationObserver) {
+                new MutationObserver(reapplyFailed).observe(node, {childList: true});
+            }
         });
     </script>
 @stop
-```

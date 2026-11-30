@@ -144,7 +144,17 @@ class ObjectsController extends BaseController
 
         if ($servicio === '') {
             $total = DB::table('logs')->count();
-            DB::table('logs')->truncate();
+
+            try {
+                DB::table('logs')->truncate();
+            } catch (\Throwable $e) {
+                // Sin privilegio DROP: borrado por lotes de toda la tabla
+                $total = 0;
+                do {
+                    $borradas = DB::table('logs')->limit(5000)->delete();
+                    $total += $borradas;
+                } while ($borradas > 0);
+            }
         } else {
             $total = 0;
             do {

@@ -18,6 +18,11 @@
     ];
 @endphp
 
+{{-- 0. Última actualización --}}
+@if ($calculado)
+    <p class="text-muted" style="margin: 0 2px 8px;">{{ trans('front.last_update') }}: {{ $calculado }}</p>
+@endif
+
 {{-- 1. Alertas --}}
 @foreach ($alertas as $a)
     <div class="alert alert-{{ $a['nivel'] }}" style="margin-bottom: 6px; padding: 8px 12px;">{{ $a['texto'] }}</div>
@@ -36,6 +41,8 @@
                 {!! tableHeader(trans('admin.status_aviso')) !!}
                 {!! tableHeader(trans('admin.status_critico')) !!}
                 {!! tableHeader(trans('admin.status_sin_transmision')) !!}
+                {!! tableHeader(trans('admin.queue') . ' (' . mb_strtolower(trans('admin.queue_waiting')) . ')') !!}
+                {!! tableHeader(trans('admin.workers')) !!}
                 {!! tableHeader(trans('admin.pending_frames')) !!}
                 {!! tableHeader(trans('admin.last_success')) !!}
                 {!! tableHeader(trans('admin.sent_today')) !!}
@@ -47,13 +54,22 @@
         <tbody>
             @forelse ($resumen as $r)
                 <tr>
-                    <td><strong>{{ $r['integration'] }}</strong></td>
+                    <td><strong>{{ $r['service_name'] }}</strong> <small class="text-muted">{{ $r['integration'] }}</small></td>
                     <td>{{ $r['devices'] }}</td>
                     <td>{{ $r['ok'] + $r['con_rechazos'] }}</td>
                     <td>{{ $r['curso'] }}</td>
                     <td>@if ($r['aviso'])<span class="label label-warning">{{ $r['aviso'] }}</span>@else 0 @endif</td>
                     <td>@if ($r['critico'])<span class="label label-danger">{{ $r['critico'] }}</span>@else 0 @endif</td>
                     <td>{{ $r['sin_transmision'] }}</td>
+                    @php $q = $colaPorIntegracion[$r['integration']] ?? null; @endphp
+                    <td>@if ($q && isset($q['waiting'])){{ $q['queue'] }}: {{ number_format($q['waiting']) }}@else — @endif</td>
+                    <td>
+                        @if ($q)
+                            <span class="label label-{{ $colaEtiqueta[$q['status']] ?? 'default' }}" title="{{ trans('admin.workers') }}: {{ $q['workers'] ?? '—' }}">
+                                {{ trans('admin.queue_' . $q['status']) }}
+                            </span>
+                        @else — @endif
+                    </td>
                     <td>{{ number_format($r['pending']) }}</td>
                     <td>{{ $r['last_success'] ?: '—' }}</td>
                     <td>{{ number_format($r['sent']) }}</td>
@@ -66,7 +82,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="13">{{ trans('admin.no_integrations_active') }}</td></tr>
+                <tr><td colspan="15">{{ trans('admin.no_integrations_active') }}</td></tr>
             @endforelse
         </tbody>
     </table>

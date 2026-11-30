@@ -25,17 +25,23 @@ class IntegrationsStatusController extends BaseController
     /** Minutos de vigencia de un error para alertar. */
     const ERROR_RECIENTE_MIN = 30;
 
+    /** Descartes del día por integración a partir de los cuales se alerta. */
+    const UMBRAL_DESCARTES = 50;
+
+    /** Máximo de vehículos en el detalle. */
+    const MAX_DETALLE = 2000;
+
     public function index(Request $request)
     {
         $integracion = (string) $request->get('search_integration', '');
         $estado = (string) $request->get('search_status', '');
 
         $stats = $this->stats();
-        $filas = $this->filas($stats['devices']);
-        $resumen = $this->resumen($filas, $stats['integrations']);
+        $todas = $this->todas($stats['devices']);
+        $resumen = $this->resumen($todas, $stats['integrations']);
         $colas = (new QueueMonitor())->snapshot();
 
-        $items = array_filter($filas, function ($f) use ($integracion, $estado) {
+        $seleccion = array_filter($todas, function ($f) use ($integracion, $estado) {
             if ($integracion !== '' && $f['integration'] !== $integracion) {
                 return false;
             }
@@ -47,9 +53,23 @@ class IntegrationsStatusController extends BaseController
             return $estado === '' || $f['status'] === $estado;
         });
 
+        // Los más atrasados primero; el tope se aplica ya filtrado
+        usort($seleccion, function ($a, $b) {
+            return $b['pending'] <=> $a['pending'];
+        });
+
+        $items = $this->detalle(array_slice($seleccion, 0, self::MAX_DETALLE), $stats['devices']);
+
         $integraciones = [];
         foreach (array_keys($resumen) as $clave) {
             $integraciones[$clave] = $clave;
+        }
+
+        $colaPorIntegracion = [];
+        foreach ($colas as $c) {
+            if (! empty($c['integration'])) {
+                $colaPorIntegracion[$c['integration']] = $c;
+            }
         }
 
         $calculado = DB::table('integration_status')->max('computed_at');
@@ -60,6 +80,7 @@ class IntegrationsStatusController extends BaseController
             'colas'         => $colas,
             'fallidos'      => $this->fallidosPorCola($colas),
             'alertas'       => $this->alertas($resumen, $colas),
+            'colaPorIntegracion' => $colaPorIntegracion,
             'integraciones' => $integraciones,
             'calculado'     => $calculado ? Formatter::time()->human($calculado) : null,
             'umbrales'      => [
@@ -122,18 +143,15 @@ class IntegrationsStatusController extends BaseController
         return ['devices' => $devices, 'integrations' => $integrations];
     }
 
-    /** Una fila por vehículo e integración, con su semáforo ya resuelto. */
-    private function filas(array $stats): array
+    /**
+     * Todas las filas de integration_status (solo columnas livianas) con su
+     * semáforo resuelto. Base del resumen, de los conteos y del filtro.
+     */
+    private function todas(array $stats): array
     {
         $filas = DB::table('integration_status AS s')
             ->join('devices AS d', 'd.id', '=', 's.device_id')
-            ->select([
-                's.device_id', 's.integration', 's.pending', 's.oldest_at',
-                's.last_at', 's.last_position_at', 'd.name', 'd.plate_number',
-            ])
-            ->orderBy('s.pending', 'desc')
-            ->orderBy('d.name')
-            ->limit(2000)
+            ->select(['s.device_id', 's.integration', 's.pending', 's.oldest_at', 's.last_position_at'])
             ->get();
 
         $salida = [];
@@ -146,6 +164,37 @@ class IntegrationsStatusController extends BaseController
                 $status = 'con_rechazos';
             }
 
+            $salida[] = [
+                'device_id'        => (int) $f->device_id,
+                'integration'      => (string) $f->integration,
+                'pending'          => (int) $f->pending,
+                'oldest_at'        => $f->oldest_at,
+                'last_position_at' => $f->last_position_at,
+                'status'           => $status,
+            ];
+        }
+
+        return $salida;
+    }
+
+    /** Detalle (nombres y fechas legibles) solo de las filas que se muestran. */
+    private function detalle(array $filas, array $stats): array
+    {
+        if (! $filas) {
+            return [];
+        }
+
+        $devices = DB::table('devices')
+            ->whereIn('id', array_values(array_unique(array_column($filas, 'device_id'))))
+            ->get(['id', 'name', 'plate_number'])
+            ->keyBy('id');
+
+        $salida = [];
+
+        foreach ($filas as $f) {
+            $st = $stats[$f['device_id'] . '|' . $f['integration']] ?? null;
+            $d = $devices[$f['device_id']] ?? null;
+
             // El problema más reciente: error o descarte
             $problema = null;
             if ($st && ($st['last_error_at'] || $st['last_discard_at'])) {
@@ -156,21 +205,25 @@ class IntegrationsStatusController extends BaseController
             }
 
             $salida[] = [
-                'device_id'    => (int) $f->device_id,
-                'name'         => (string) $f->name,
-                'plate'        => (string) ($f->plate_number ?? ''),
-                'integration'  => (string) $f->integration,
-                'pending'      => (int) $f->pending,
-                'oldest_at'    => $f->oldest_at ? Formatter::time()->human($f->oldest_at) : null,
-                'last_position' => $f->last_position_at ? Formatter::time()->human($f->last_position_at) : null,
-                'last_success' => ($st && $st['last_success']) ? Formatter::time()->human($st['last_success']) : null,
-                'sent'         => $st['sent'] ?? 0,
-                'discarded'    => $st['discarded'] ?? 0,
-                'errors'       => $st['errors'] ?? 0,
-                'problema'     => $problema,
-                'status'       => $status,
+                'device_id'     => $f['device_id'],
+                'name'          => (string) ($d->name ?? ''),
+                'plate'         => (string) ($d->plate_number ?? ''),
+                'integration'   => $f['integration'],
+                'pending'       => $f['pending'],
+                'oldest_at'     => $f['oldest_at'] ? Formatter::time()->human($f['oldest_at']) : null,
+                'last_position' => $f['last_position_at'] ? Formatter::time()->human($f['last_position_at']) : null,
+                'last_success'  => ($st && $st['last_success']) ? Formatter::time()->human($st['last_success']) : null,
+                'sent'          => $st['sent'] ?? 0,
+                'discarded'     => $st['discarded'] ?? 0,
+                'errors'        => $st['errors'] ?? 0,
+                'problema'      => $problema,
+                'status'        => $f['status'],
             ];
         }
+
+        usort($salida, function ($a, $b) {
+            return [$b['pending'], $a['name']] <=> [$a['pending'], $b['name']];
+        });
 
         return $salida;
     }
@@ -250,7 +303,7 @@ class IntegrationsStatusController extends BaseController
                 }
             }
 
-            if ($r['discarded'] > 0) {
+            if ($r['discarded'] > self::UMBRAL_DESCARTES) {
                 $alertas[] = ['nivel' => 'info', 'texto' => trans('admin.alert_discards', [
                     'integration' => $r['integration'],
                     'count'       => number_format($r['discarded']),
