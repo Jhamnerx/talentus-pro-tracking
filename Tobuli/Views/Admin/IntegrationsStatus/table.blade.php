@@ -9,7 +9,7 @@
     ];
     $colaEtiqueta = [
         'corriendo'    => 'success',
-        'inactiva'     => 'default',
+        'inactiva'     => 'success',
         'detenida'     => 'danger',
         'atascada'     => 'danger',
         'reintentando' => 'warning',
@@ -113,7 +113,7 @@
                     <td>{{ $c['waiting'] ?? '—' }}</td>
                     <td>{{ $c['reserved'] ?? '—' }}</td>
                     <td>{{ $c['delayed'] ?? '—' }}</td>
-                    <td>{{ $c['last_ok_at'] ?? '—' }}</td>
+                    <td>{{ ! empty($c['last_ok_at']) ? Formatter::time()->human($c['last_ok_at']) : '—' }}</td>
                     <td>{{ $c['processed_1h'] ?? '—' }}</td>
                     <td>
                         @if (! empty($c['failed_24h']))

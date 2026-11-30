@@ -193,7 +193,7 @@ return [
     'queue_processed_1h' => 'Processed 1 h',
     'queue_failed_24h' => 'Failed 24 h',
     'queue_corriendo' => 'Running',
-    'queue_inactiva' => 'Idle',
+    'queue_inactiva' => 'Up to date',
     'queue_detenida' => 'Worker stopped',
     'queue_atascada' => 'Stuck',
     'queue_reintentando' => 'Retrying',

@@ -140,7 +140,7 @@ return [
     'queue_processed_1h' => 'Procesados 1 h',
     'queue_failed_24h' => 'Fallidos 24 h',
     'queue_corriendo' => 'Corriendo',
-    'queue_inactiva' => 'Inactiva',
+    'queue_inactiva' => 'Al día',
     'queue_detenida' => 'Worker detenido',
     'queue_atascada' => 'Atascada',
     'queue_reintentando' => 'Reintentando',

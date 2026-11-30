@@ -34,6 +34,9 @@ class IntegrationStatusService
 
     /** Minutos de atraso a partir de los cuales se considera problema. */
     public const AVISO_MIN = 30;
+
+    /** Pendientes más recientes que esto son el envío normal de cada minuto: al día. */
+    public const AL_DIA_MIN = 5;
     public const CRITICO_MIN = 180;
 
     /** Minutos sin posición para marcar «sin transmisión». */
@@ -144,6 +147,12 @@ class IntegrationStatusService
 
         if ($minutos >= self::AVISO_MIN) {
             return 'aviso';
+        }
+
+        // Los despachadores corren cada minuto: unas tramas de hace segundos
+        // esperando el próximo envío no son atraso.
+        if ($minutos < self::AL_DIA_MIN) {
+            return 'ok';
         }
 
         return 'curso';
