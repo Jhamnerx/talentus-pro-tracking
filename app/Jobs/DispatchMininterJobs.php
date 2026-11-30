@@ -10,7 +10,6 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tobuli\Entities\User;
 
@@ -24,7 +23,6 @@ class DispatchMininterJobs implements ShouldQueue
 
         $pending = Queue::size($queueName);
         if ($pending > 0) {
-            Log::channel('mininter')->info("DispatchMininterJobs omitido: {$pending} jobs aún en cola.");
             return;
         }
 
@@ -32,8 +30,6 @@ class DispatchMininterJobs implements ShouldQueue
         if ($totalRecords === 0) {
             return;
         }
-
-        Log::channel('mininter')->info('Iniciando dispatch de jobs Mininter', ['total_records' => $totalRecords]);
 
         $user = User::where('id', 1)->first();
         $service = $user->services['mininter'];
