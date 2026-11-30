@@ -1353,6 +1353,7 @@ Route::group(['middleware' => ['auth'], 'prefix' => 'ui/v2', 'as' => 'ui.v2.'], 
         // Alerts CRUD
         Route::get('alerts/meta',         ['as' => 'api.alerts.meta',    'uses' => 'Ui\V2\AlertsController@meta']);
         Route::post('alerts/commands',    ['as' => 'api.alerts.commands', 'uses' => 'Ui\V2\AlertsController@commands']);
+        Route::post('alerts/custom-events', ['as' => 'api.alerts.custom_events', 'uses' => 'Ui\V2\AlertsController@customEvents']);
         Route::post('alerts',             ['as' => 'api.alerts.store',   'uses' => 'Ui\V2\AlertsController@store']);
         Route::get('alert-templates',            ['as' => 'api.alert_templates',         'uses' => 'Ui\V2\AlertsController@templates']);
         Route::post('alerts/{id}/template',      ['as' => 'api.alerts.template',         'uses' => 'Ui\V2\AlertsController@templateStore'])->where('id', '[0-9]+');

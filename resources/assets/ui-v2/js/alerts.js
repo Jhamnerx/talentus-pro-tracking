@@ -1506,6 +1506,61 @@
     });
   }
 
+  /**
+   * Eventos del disparador "Eventos personalizados" segun los vehiculos
+   * marcados (sistema + propios, de sus protocolos), como el legacy. El
+   * catalogo de meta solo los trae para los vehiculos de una alerta ya
+   * guardada, asi que se piden al servidor cada vez que cambia la seleccion.
+   * Conserva lo marcado y, al editar, lo que traia la alerta (dlg._evPre).
+   */
+  function loadCustomEvents(dlg) {
+    var id = tfPickId("events_custom");
+    var wrap = dlg.querySelector("#" + id);
+    if (!wrap) return;
+
+    var keep = {};
+    picklistValues(dlg, "#" + id).forEach(function (v) { keep[v] = 1; });
+    (dlg._evPre || []).forEach(function (v) { keep[v] = 1; });
+
+    var seq = (dlg._evSeq = (dlg._evSeq || 0) + 1);
+    var list = wrap.querySelector(".tp-picklist__list");
+    if (list)
+      list.innerHTML =
+        '<div class="tp-text-muted tp-text-sm" style="padding:10px;">' +
+        esc(tpT('ui.loading_ellipsis')) + "</div>";
+
+    window.tpModal
+      .fetchJSON(BASE + "/custom-events", {
+        method: "POST",
+        json: { devices: selectedDeviceIds(dlg) },
+      })
+      .then(function (res) {
+        if (seq !== dlg._evSeq) return; // llego una respuesta mas nueva
+        var items = (res.data && res.data.items) || [];
+        var cur = dlg.querySelector("#" + id);
+        if (!cur) return;
+        var tmp = document.createElement("div");
+        tmp.innerHTML = picklistHtml(id, items, {
+          empty: selectedDeviceIds(dlg).length
+            ? tpT('ui.no_items')
+            : tpT('ui.select_vehicles_first'),
+        });
+        cur.parentNode.replaceChild(tmp.firstChild, cur);
+        wirePicklist(dlg, id);
+        checkPicklist(dlg, "#" + id, Object.keys(keep));
+        // _evPre solo sirve hasta que aparecen sus eventos; luego manda lo marcado.
+        if (items.length) dlg._evPre = null;
+      })
+      .catch(function () {
+        if (seq !== dlg._evSeq) return;
+        var l = dlg.querySelector("#" + id + " .tp-picklist__list");
+        if (l)
+          l.innerHTML =
+            '<div class="tp-text-muted tp-text-sm" style="padding:10px;">' +
+            esc(tpT('ui.no_items')) + "</div>";
+      });
+  }
+
   function wireFormBehaviour(dlg, meta) {
     var sel = dlg.querySelector("#tp-alert-type");
     if (sel)
@@ -1518,9 +1573,15 @@
           holder.innerHTML = renderTypeFields(t);
           wireTypeFieldPicklists(dlg, t);
         }
+        if (sel.value === "custom") loadCustomEvents(dlg);
       });
 
     wireDevices(dlg, meta);
+    var devBox = dlg.querySelector("#tp-alert-devices");
+    if (devBox)
+      devBox.addEventListener("dev-change", function () {
+        if (sel && sel.value === "custom") loadCustomEvents(dlg);
+      });
     wirePicklist(dlg, "tp-alert-zones");
     wireTypeFieldPicklists(dlg, (meta.types || [])[0]);
     wireSchedule(dlg);
@@ -1672,6 +1733,17 @@
     }
     if (dlg._devRender) dlg._devRender();
     checkPicklist(dlg, "#tp-alert-zones", item.geofences || []);
+
+    // Eventos personalizados: la lista depende de los vehiculos, que se
+    // acaban de marcar; se pide ahora y se marcan los de la alerta.
+    if (item.type === "custom") {
+      var ev = fields.events_custom;
+      // editData manda la relacion entera (objetos con id) o ids sueltos.
+      dlg._evPre = (ev == null ? [] : Array.isArray(ev) ? ev : [ev]).map(function (v) {
+        return v && typeof v === "object" ? v.id : v;
+      });
+      loadCustomEvents(dlg);
+    }
 
     var zone = parseInt(item.zone || 0, 10);
     dlg.querySelectorAll("[data-zone]").forEach(function (cb) {
