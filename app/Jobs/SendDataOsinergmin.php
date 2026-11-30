@@ -188,10 +188,14 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         // Un solo cliente para todo el lote. Sin timeout explicito Guzzle usa 0 = infinito:
         // si PMGO deja el socket colgado el worker se bloquea para siempre y no lo saca ni
         // queue:restart (hay que matarlo con SIGKILL).
+        // IPv4 forzado: PMGO autoriza por IP y solo tiene registrada la IPv4 del servidor.
+        // El servidor tiene IPv6 y PMGO publica AAAA, asi que curl salia por IPv6 y el
+        // HAProxy de PMGO respondia 403 o cortaba la conexion ("Connection reset by peer").
         $client = new Client([
-            'verify'          => false,
-            'connect_timeout' => 10,
-            'timeout'         => self::REQUEST_TIMEOUT,
+            'verify'           => false,
+            'connect_timeout'  => 10,
+            'timeout'          => self::REQUEST_TIMEOUT,
+            'force_ip_resolve' => 'v4',
         ]);
 
         foreach (array_chunk($tramas, self::CHUNK_SIZE) as $grupo) {

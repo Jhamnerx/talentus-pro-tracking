@@ -71,7 +71,8 @@ class WebservicesReenvioController extends BaseController
      */
     private function sendOsinergminBatch(array $tramas): array
     {
-        $client   = new Client(['verify' => false, 'timeout' => 60]);
+        // IPv4 forzado: PMGO solo tiene autorizada la IPv4 del servidor (por IPv6 responde 403).
+        $client   = new Client(['verify' => false, 'timeout' => 60, 'force_ip_resolve' => 'v4']);
         $response = $client->request('POST', 'https://pmgo.osinergmin.gob.pe/api-gps-ingesta-batch/api/v1/trama-batch', [
             'headers' => ['Content-Type' => 'application/json'],
             'json'    => $tramas,
