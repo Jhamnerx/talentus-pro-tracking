@@ -787,11 +787,7 @@ class PositionsWriter
                 ]),
             ]);
         } catch (\Throwable $e) {
-            \Log::channel('unigis')->error('No se pudo encolar la posicion para UNIGIS', [
-                'device_id' => $device->id,
-                'plate'     => $device->plate_number,
-                'message'   => $e->getMessage(),
-            ]);
+            report($e);
         }
     }
 

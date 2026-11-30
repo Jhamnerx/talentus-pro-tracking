@@ -8,7 +8,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tobuli\Entities\Unigis;
 
@@ -32,20 +31,15 @@ class DispatchUnigisJobs implements ShouldQueue
         // jobs en cola no se vuelven a encolar las mismas filas.
         $pending = Queue::size(self::QUEUE_NAME);
         if ($pending > 0) {
-            Log::channel('unigis')->info("DispatchUnigisJobs omitido: {$pending} jobs aun en cola.");
             return;
         }
 
         $users = UserRepo::getActiveServiceManagers(1, 'unigis');
-        Log::channel('unigis')->info('Iniciando dispatch de jobs UNIGIS', ['user_count' => $users->count()]);
 
         foreach ($users as $user) {
             $service = $user->services['unigis'] ?? [];
 
             if (empty($service['user']) || empty($service['password']) || empty($service['url'])) {
-                Log::channel('unigis')->error('UNIGIS activo pero sin credenciales/URL completas. Job omitido.', [
-                    'user_id' => $user->id,
-                ]);
                 continue;
             }
 
@@ -55,7 +49,6 @@ class DispatchUnigisJobs implements ShouldQueue
                 ->all();
 
             if (empty($deviceIds)) {
-                Log::channel('unigis')->info('Sin dispositivos UNIGIS para usuario: ' . $user->id . '. Job omitido.');
                 continue;
             }
 
@@ -80,15 +73,6 @@ class DispatchUnigisJobs implements ShouldQueue
 
                     $batches++;
                 });
-
-            if ($batches > 0) {
-                Log::channel('unigis')->info('Jobs UNIGIS despachados', [
-                    'user_id' => $user->id,
-                    'devices' => count($deviceIds),
-                    'batches' => $batches,
-                    'capped'  => $capped,
-                ]);
-            }
         }
     }
 }
