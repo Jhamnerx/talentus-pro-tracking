@@ -37,6 +37,9 @@ class SecuritasClient
             RequestOptions::TIMEOUT         => 20,
             RequestOptions::CONNECT_TIMEOUT => 10,
             RequestOptions::HTTP_ERRORS     => false,
+            // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
+            // del servidor; por IPv6 responden 403 o cortan la conexion.
+            RequestOptions::FORCE_IP_RESOLVE => 'v4',
         ]);
     }
 

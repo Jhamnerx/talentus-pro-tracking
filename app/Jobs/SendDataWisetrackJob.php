@@ -125,7 +125,9 @@ class SendDataWisetrackJob implements ShouldQueue
             : '***';
 
         try {
-            $client = new Client(['verify' => false]);
+            // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
+            // del servidor; por IPv6 responden 403 o cortan la conexion.
+            $client = new Client(['verify' => false, 'force_ip_resolve' => 'v4']);
 
             // LOG: qué se está enviando. NO se vuelca el payload completo (300 posiciones =
             // línea gigante que tapa la respuesta); solo count + una muestra. El payload

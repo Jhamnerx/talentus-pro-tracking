@@ -108,7 +108,9 @@ class SendDataMininter implements ShouldQueue
 
     public function enviarTramasConcurrente(array $payloads, string $ip)
     {
-        $client      = new Client(['verify' => false, 'timeout' => 15, 'connect_timeout' => 5]);
+        // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
+        // del servidor; por IPv6 responden 403 o cortan la conexion.
+        $client      = new Client(['verify' => false, 'timeout' => 15, 'connect_timeout' => 5, 'force_ip_resolve' => 'v4']);
         $successIds  = [];
         $errorIds    = [];
         $errorLogs   = [];

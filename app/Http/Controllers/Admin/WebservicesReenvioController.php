@@ -71,7 +71,8 @@ class WebservicesReenvioController extends BaseController
      */
     private function sendOsinergminBatch(array $tramas): array
     {
-        $client   = new Client(['verify' => false, 'timeout' => 60]);
+        // IPv4 forzado: PMGO solo tiene autorizada la IPv4 del servidor (por IPv6 responde 403).
+        $client   = new Client(['verify' => false, 'timeout' => 60, 'force_ip_resolve' => 'v4']);
         $response = $client->request('POST', 'https://pmgo.osinergmin.gob.pe/api-gps-ingesta-batch/api/v1/trama-batch', [
             'headers' => ['Content-Type' => 'application/json'],
             'json'    => $tramas,
@@ -201,7 +202,9 @@ class WebservicesReenvioController extends BaseController
         $this->log($logs, 'info', 'Trama: ' . json_encode($trama));
 
         try {
-            $client   = new Client(['verify' => false, 'timeout' => 30]);
+            // IPv4 forzado: los receptores autorizan por IP y solo tienen registrada la IPv4
+            // del servidor; por IPv6 responden 403 o cortan la conexion.
+            $client   = new Client(['verify' => false, 'timeout' => 30, 'force_ip_resolve' => 'v4']);
             $response = $client->request('POST', 'https://ws03.sutran.gob.pe/api/v1.0/transmisiones', [
                 'headers' => [
                     'access-token' => $token,
