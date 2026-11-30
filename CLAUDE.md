@@ -809,3 +809,13 @@ El sistema reporta datos a entes/proveedores peruanos. Cada uno tiene su entidad
 | EPS Center         | `EpsCenter` / `dataEpsCenter()`       |
 
 Al añadir un campo/flag de integración, recordar incluirlo en `Device::$fillable` (ya contiene estos flags).
+
+## Monitor de integraciones (envíos regulatorios)
+
+Los jobs `SendData*` de integraciones reportan por un único `Tobuli\Services\Integrations\IntegrationReporter`.
+
+- **Regla de reporte:** rechazo por contenido ⇒ borrar la fila + `discarded`; fallo (red, 5xx, token) ⇒ conservar la fila + `failed`. Una fila de `logs` por lote (con `accepted/rejected/failed`, `http_code`, request/response), sin archivos `.log`.
+- **`integration_send_stats`:** último ok / error / descarte y contadores del día por device × integración (`device_id` 0 = fallo del lote sin vehículo). Los contadores solo valen si `day` es hoy.
+- **`QueueMonitor`** (`Tobuli/Services/Integrations`, se engancha con `QueueMonitor::listen()`): latido de cada worker en `qmon:workers:{cola}`, contadores `qmon:ok:*` / `qmon:fail:*` en Redis y estado por cola (`corriendo`, `inactiva`, `detenida`, `atascada`, `reintentando`). Solo cuenta las colas de `QueueMonitor::QUEUES`.
+- **Panel** `admin/integrations_status` (`IntegrationsStatusController`): alertas, integraciones, colas y vehículos; refresco automático cada 30 s. El atraso sale de `integration_status`, que recalcula `integrations:status` cada 2 min; el panel nunca consulta las tablas de cola.
+- **WebService Logs** (`admin/objects/logs`): columnas por lote y filtros; botón **Vaciar logs** solo para admin (`truncate`, o borrado por lotes de 5000 si falta el privilegio DROP).
