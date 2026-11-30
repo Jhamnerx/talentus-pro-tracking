@@ -45,6 +45,8 @@ class AppServiceProvider extends ServiceProvider {
                 }
             }, $name, $headers);
         });
+
+        \Tobuli\Services\Integrations\QueueMonitor::listen();
     }
 
     /**
