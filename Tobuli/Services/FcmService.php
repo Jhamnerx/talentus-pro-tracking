@@ -38,6 +38,19 @@ class FcmService
         $token->save();
     }
 
+    public function destroyFcmToken(FcmTokenableInterface $tokenable, string $fcmToken): bool
+    {
+        $token = $tokenable->fcmTokens()->where('token', $fcmToken)->first();
+
+        if (!$token) {
+            return false;
+        }
+
+        $token->delete();
+
+        return true;
+    }
+
     /**
      * @param Model&FcmTokenableInterface $tokenable
      */
@@ -244,9 +257,11 @@ class FcmService
             });
         }
 
-        $channelId = config('fcm.channel_id');
         $sound = config('fcm.sound');
         $ttl = 20 * 60; // https://firebase.google.com/docs/cloud-messaging/concept-options#ttl
+
+        // Personalización talentus: la app móvil registra un canal de Android por tipo de notificación.
+        $channelId = $payloadData['type'] ?? 'default';
 
         $message['android']['ttl'] = $ttl . 's';
         $message['android']['priority'] = 'high';

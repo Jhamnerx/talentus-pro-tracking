@@ -643,6 +643,23 @@ class ApiController extends Controller
         return response()->json(['status' => 1]);
     }
 
+    public function destroyFcmToken(FcmService $fcmService)
+    {
+        $validator = Validator::make(request()->all(), ['token' => 'required']);
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator->errors());
+        }
+
+        $result = $fcmService->destroyFcmToken($this->user, request('token'));
+
+        if (!$result) {
+            return response()->json(['status' => 0, 'message' => 'El token no existe'], 404);
+        }
+
+        return response()->json(['status' => 1, 'message' => 'Token eliminado con éxito.']);
+    }
+
     public function getServicesKeys()
     {
         $services = [];
