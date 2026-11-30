@@ -20,7 +20,7 @@
 
 {{-- 0. Última actualización --}}
 @if ($calculado)
-    <p class="text-muted" style="margin: 0 2px 8px;">{{ trans('front.last_update') }}: {{ $calculado }}</p>
+    <p style="margin: 0 2px 8px; color: #6b7280;">{{ trans('front.last_update') }}: {{ $calculado }}</p>
 @endif
 
 {{-- 1. Alertas --}}

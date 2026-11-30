@@ -286,11 +286,16 @@ class IntegrationsStatusController extends BaseController
             $exito = $r['last_success_raw'] ? Carbon::parse($r['last_success_raw']) : null;
 
             if ($r['pending'] > 0 && (! $exito || $exito->diffInMinutes($ahora) >= self::SIN_EXITO_MIN)) {
-                $alertas[] = ['nivel' => 'danger', 'texto' => trans('admin.alert_no_success', [
-                    'integration' => $r['integration'],
-                    'since'       => $r['last_success'] ?: '—',
-                    'pending'     => number_format($r['pending']),
-                ])];
+                $alertas[] = ['nivel' => 'danger', 'texto' => $exito
+                    ? trans('admin.alert_no_success', [
+                        'integration' => $r['service_name'],
+                        'since'       => $r['last_success'],
+                        'pending'     => number_format($r['pending']),
+                    ])
+                    : trans('admin.alert_never_success', [
+                        'integration' => $r['service_name'],
+                        'pending'     => number_format($r['pending']),
+                    ])];
             }
 
             if ($r['last_error_at_raw']) {
@@ -298,14 +303,14 @@ class IntegrationsStatusController extends BaseController
 
                 if ($min < self::ERROR_RECIENTE_MIN && (! $exito || $exito->lt(Carbon::parse($r['last_error_at_raw'])))) {
                     $alertas[] = ['nivel' => 'warning', 'texto' => trans('admin.alert_last_error', [
-                        'integration' => $r['integration'], 'min' => $min, 'error' => $r['last_error'],
+                        'integration' => $r['service_name'], 'min' => $min, 'error' => $r['last_error'],
                     ])];
                 }
             }
 
             if ($r['discarded'] > self::UMBRAL_DESCARTES) {
                 $alertas[] = ['nivel' => 'info', 'texto' => trans('admin.alert_discards', [
-                    'integration' => $r['integration'],
+                    'integration' => $r['service_name'],
                     'count'       => number_format($r['discarded']),
                     'reason'      => $r['last_discard'] ?: '—',
                 ])];

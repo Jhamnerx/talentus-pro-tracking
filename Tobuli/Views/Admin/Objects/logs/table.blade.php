@@ -64,8 +64,8 @@
                                 <span class="text-muted">—</span>
                             @endif
                         </td>
-                        <td>{{ $item->frames }}</td>
-                        <td>{{ $item->accepted }} / {{ $item->rejected }} / {{ $item->failed }}</td>
+                        <td>{{ $item->frames ?: "—" }}</td>{{-- 0 = fila del formato anterior (una por trama) --}}
+                        <td>{{ $item->frames ? $item->accepted . " / " . $item->rejected . " / " . $item->failed : "—" }}</td>
                         <td>{{ $item->http_code ?: '—' }}</td>
                         <td style="max-width: 260px"><small>{{ \Illuminate\Support\Str::limit($item->error, 120) }}</small></td>
                         <td>

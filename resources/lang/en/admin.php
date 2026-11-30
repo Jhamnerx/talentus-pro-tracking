@@ -206,6 +206,7 @@ return [
     'discarded_today' => 'Discarded today',
     'errors_today' => 'Errors today',
     'view_logs' => 'View logs',
+    'alert_never_success' => ':integration: no accepted sends recorded (:pending pending frames).',
     'alert_no_success' => ':integration: no accepted sends since :since (:pending pending frames).',
     'alert_last_error' => ':integration: last error :min min ago — :error',
     'alert_discards' => ':integration: :count frames discarded today (last reason: :reason).',

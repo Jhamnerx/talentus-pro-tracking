@@ -18,9 +18,9 @@
 
         <div class="panel-heading">
             @if (Auth::User()->isAdmin())
-                {!! Form::open(['route' => 'admin.objects.logs.clear', 'method' => 'POST', 'class' => 'pull-right form-inline',
+                {!! Form::open(['route' => 'admin.objects.logs.clear', 'method' => 'POST', 'class' => 'pull-right', 'style' => 'display:flex;gap:6px;align-items:center;margin-left:10px;',
                                 'onsubmit' => "return confirm('" . e(trans('admin.clear_logs_confirm')) . "')"]) !!}
-                    {!! Form::select('service_name', ['' => trans('front.all')] + $servicios, null, ['class' => 'form-control input-sm']) !!}
+                    {!! Form::select('service_name', ['' => trans('front.all')] + $servicios, null, ['class' => 'form-control input-sm', 'style' => 'width:160px;', 'title' => trans('admin.clear_logs')]) !!}
                     <button type="submit" class="btn btn-danger btn-sm">
                         <i class="fa fa-trash"></i> {{ trans('admin.clear_logs') }}
                     </button>

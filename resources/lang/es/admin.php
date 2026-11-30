@@ -153,6 +153,7 @@ return [
     'discarded_today' => 'Descartadas hoy',
     'errors_today' => 'Errores hoy',
     'view_logs' => 'Ver logs',
+    'alert_never_success' => ':integration: no hay envíos aceptados registrados (:pending tramas pendientes).',
     'alert_no_success' => ':integration: sin envíos aceptados desde :since (:pending tramas pendientes).',
     'alert_last_error' => ':integration: último error hace :min min — :error',
     'alert_discards' => ':integration: :count tramas descartadas hoy (último motivo: :reason).',
