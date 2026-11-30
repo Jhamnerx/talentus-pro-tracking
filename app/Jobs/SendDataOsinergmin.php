@@ -10,7 +10,9 @@ use Ramsey\Uuid\Uuid;
 use Tobuli\Entities\Osinergmin;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Queue\InteractsWithQueue;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 
@@ -46,6 +48,12 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
     /** Tope de logs de error en BD por corrida (evita inundar la tabla `logs`). */
     const MAX_ERROR_LOGS = 50;
+
+    /** Timeout por request a PMGO, en segundos. */
+    const REQUEST_TIMEOUT = 30;
+
+    /** Pausa antes del unico reintento cuando PMGO no responde (reset, timeout). */
+    const RETRY_DELAY = 2;
 
     protected $offset;
     protected $batchSize;
@@ -183,7 +191,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         $client = new Client([
             'verify'          => false,
             'connect_timeout' => 10,
-            'timeout'         => 30,
+            'timeout'         => self::REQUEST_TIMEOUT,
         ]);
 
         foreach (array_chunk($tramas, self::CHUNK_SIZE) as $grupo) {
@@ -199,7 +207,7 @@ class SendDataOsinergmin extends Job implements ShouldQueue
         }
     }
 
-    public function enviarTramas(Client $client, array $tramas): void
+    public function enviarTramas(Client $client, array $tramas, bool $esReintento = false): void
     {
         try {
             $response = $client->request('POST', self::URL, [
@@ -214,9 +222,47 @@ class SendDataOsinergmin extends Job implements ShouldQueue
                 json_decode((string) $response->getBody(), true),
                 $tramas
             );
+        } catch (ConnectException $e) {
+            // En Guzzle 7 ConnectException (timeout, conexion rechazada, DNS) ya no
+            // hereda de RequestException: sin este catch el job revienta y el resto
+            // de lotes de la corrida se queda sin enviar.
+            $this->handleSinRespuesta($client, $e, $tramas, $esReintento);
         } catch (RequestException $e) {
+            if (!$e->hasResponse()) {
+                $this->handleSinRespuesta($client, $e, $tramas, $esReintento);
+                return;
+            }
+
             $this->handleRequestException($client, $e, $tramas);
         }
+    }
+
+    /**
+     * Timeout, DNS o corte de red (p. ej. "Connection reset by peer"): transitorio.
+     * Se reintenta una sola vez tras una pausa corta; si vuelve a fallar las filas
+     * se quedan para el siguiente dispatch. El uuid determinista permite a PMGO
+     * descartar el duplicado si el primer envio si llego a procesarse.
+     */
+    protected function handleSinRespuesta(Client $client, TransferException $e, array $tramas, bool $esReintento): void
+    {
+        $hayTiempo = microtime(true) + self::RETRY_DELAY + self::REQUEST_TIMEOUT < $this->deadline;
+
+        if (!$esReintento && $hayTiempo) {
+            $this->pausar(self::RETRY_DELAY);
+            $this->enviarTramas($client, $tramas, true);
+            return;
+        }
+
+        $this->logService->logError('Osinergmin', 'Sin respuesta de PMGO: ' . $e->getMessage(), [
+            'tramas'    => count($tramas),
+            'placas'    => array_values(array_unique(array_column($tramas, 'plate'))),
+            'reintento' => $esReintento,
+        ]);
+    }
+
+    protected function pausar(int $segundos): void
+    {
+        sleep($segundos);
     }
 
     protected function actionAfterSend(int $httpStatus, $body, array $tramas): void
@@ -278,16 +324,6 @@ class SendDataOsinergmin extends Job implements ShouldQueue
 
     protected function handleRequestException(Client $client, RequestException $e, array $tramas): void
     {
-        if (!$e->hasResponse()) {
-            // Timeout, DNS o corte de red: transitorio, las filas se quedan para el
-            // siguiente dispatch.
-            $this->logService->logError('Osinergmin', 'Sin respuesta de PMGO: ' . $e->getMessage(), [
-                'tramas' => count($tramas),
-                'placas' => array_values(array_unique(array_column($tramas, 'plate'))),
-            ]);
-            return;
-        }
-
         $status = $e->getResponse()->getStatusCode();
         $body   = (string) $e->getResponse()->getBody();
 
