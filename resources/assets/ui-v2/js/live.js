@@ -1706,6 +1706,11 @@
   }
 
   function selectDevice(id) {
+    // Paridad legacy (devices.select sale si el equipo no esta en el mapa): un
+    // equipo que aun no ha transmitido (recien creado) sale en la lista, pero no
+    // tiene posicion, asi que no se abre la ficha ni sus widgets.
+    var sel = state.index[id];
+    if (sel && (sel.lat == null || sel.lng == null)) return;
     var prev = state.selectedId;
     state.selectedId = id;
     markSelectedRow(id);
