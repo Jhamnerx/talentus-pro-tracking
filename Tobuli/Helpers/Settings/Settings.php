@@ -111,6 +111,15 @@ abstract class Settings {
         if ( ! is_array($value))
             return false;
 
+        // Una lista (claves 0..n) se reemplaza entera, no se mezcla por
+        // posicion con la del padre: con main_settings.available_maps el
+        // default de config/tobuli.php (indexado por id de mapa) se colaba
+        // en lo guardado en el admin y Carto/LocationIQ/Carto Dark seguian
+        // disponibles aunque estuvieran desmarcados. Es la misma regla que
+        // ya aplica array_merge_recursive_distinct() a los niveles internos.
+        if ($value !== [] && ! is_array_assoc($value))
+            return false;
+
         return true;
     }
 }
