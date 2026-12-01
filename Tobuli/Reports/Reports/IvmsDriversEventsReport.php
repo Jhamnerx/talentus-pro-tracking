@@ -150,7 +150,7 @@ class IvmsDriversEventsReport extends DeviceHistoryReport
 
             if (empty($drivers)) {
                 $row['driver_id'] = 0;
-                $row['driver_name'] = 'Unknown';
+                $row['driver_name'] = trans('front.unknown');
                 $row['driver_rfid'] = '';
             } else {
                 /** @var UserDriver $driver */
