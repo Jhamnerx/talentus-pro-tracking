@@ -2,7 +2,7 @@
 
 Revisado el 26-nov-2026 sobre `nuevo-tema` en `469ccf01` (más el arreglo `4e543f3c`, ver §2.1) contra `master` en `36f9d048`.
 Servidor de referencia: AlmaLinux 9, Apache, MariaDB 10.5, Redis, supervisor con usuario `apache`,
-aplicación en `/var/www/html/current`. Si tu servidor difiere, ajusta rutas y usuario.
+aplicación en `/var/www/html`. Si tu servidor difiere, ajusta rutas y usuario.
 
 Lo marcado con **(comprobar en el servidor)** no se puede saber desde el repositorio.
 
@@ -80,15 +80,14 @@ Viajan seis copias `.bak-*` en `app/Console` y `app/Providers` (PHP no las carga
 php -v                                   # >= 8.0.2 (el lock se generó y probó en 8.0)
 php -m | grep -Ei 'soap|ftp|zip|sodium|gd|curl|mbstring|xml|pdo_mysql'
 composer --version
-cd /var/www/html/current
+cd /var/www/html
 git status --short                       # ver qué hay modificado
 ls -l bootstrap/cache/                   # ¿existe config.php? => producción usa config:cache
-ls -ld /var/www/html/current             # ¿symlink a releases o clon directo?
 grep -E '^(SOCKET_PORT|SOCKET_SSL_PORT|APPLY_NETWORK_DATA|CACHE_DRIVER|QUEUE_DRIVER|ACTIVITY_LOGGER_DB_CONNECTION)' .env
 grep -rl 'program:laravel-worker-tracker' /etc/supervisord* /etc/supervisor* 2>/dev/null
 grep -rl "schedule:run" /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null
 ls /var/www/html/images 2>/dev/null | head   # ver nota de backups en §6.3
-df -h /var/www/html/current/storage
+df -h /var/www/html/storage
 which ffmpeg ncftpput mysqldump rclone
 ```
 
@@ -169,7 +168,7 @@ where completed_at is null and failed_at is null
 ### 5.1 Parar (con el código viejo todavía)
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan down
 sudo -u apache php artisan queue:restart
 sudo supervisorctl stop laravel-core:* laravel-webservices:*
@@ -284,8 +283,8 @@ Solo cambia `laravel-worker-core.ini`: añade el programa `laravel-worker-backup
 ```bash
 INI=<ruta que devolvió el grep de §3>
 sudo cp -a $INI $INI.bak
-diff $INI /var/www/html/current/laravel-worker-core.ini    # solo debe aparecer lo nuevo
-sudo cp /var/www/html/current/laravel-worker-core.ini $INI
+diff $INI /var/www/html/laravel-worker-core.ini    # solo debe aparecer lo nuevo
+sudo cp /var/www/html/laravel-worker-core.ini $INI
 sudo supervisorctl reread
 sudo supervisorctl update
 sudo supervisorctl start laravel-core:* laravel-webservices:*
@@ -397,7 +396,7 @@ fork y, si no está, `io{ID}`. Solo el vídeo exige el fork.
 ## 8. Verificación
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan --version              # Laravel Framework 9.52.x
 sudo -u apache php artisan migrate:status | grep -c Pending    # 0
 sudo -u apache php artisan uiv2:smoke             # pide cada página y endpoint de la v2
@@ -434,7 +433,7 @@ antes de pensar en `GNSS_GLITCH_ENFORCE=true`.
 backups, `ui_version`, permisos concedidos). La vuelta atrás es restaurar el respaldo de §5.2.
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan down
 sudo supervisorctl stop laravel-core:* laravel-webservices:*
 git checkout -- resources/lang resources/original_lang

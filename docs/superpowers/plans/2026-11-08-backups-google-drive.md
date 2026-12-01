@@ -2259,7 +2259,7 @@ Insertar antes de `[group:laravel-core]`:
 ```ini
 [program:laravel-worker-backups]
 process_name=%(program_name)s_%(process_num)02d
-command=php /var/www/html/current/artisan queue:work redis_backups --queue=backups --sleep=5 --tries=1 --timeout=7200 --max-jobs=50 --max-time=3600
+command=php /var/www/html/artisan queue:work redis_backups --queue=backups --sleep=5 --tries=1 --timeout=7200 --max-jobs=50 --max-time=3600
 autostart=true
 autorestart=true
 stopasgroup=true
@@ -2267,7 +2267,7 @@ killasgroup=true
 user=apache
 numprocs=1
 redirect_stderr=true
-stdout_logfile=/var/www/html/current/storage/logs/worker-backups.log
+stdout_logfile=/var/www/html/storage/logs/worker-backups.log
 stdout_logfile_maxbytes=20MB
 stdout_logfile_backups=3
 stopwaitsecs=7210
@@ -3459,7 +3459,7 @@ Este manual se redacta contra lo implementado: si durante la implementación cam
 
 Pasos manuales, una sola vez, en el servidor de producción. Los comandos se ejecutan como `root` o
 con `sudo`, salvo donde se indica. Los workers de `laravel-worker-*.ini` corren como `apache` y la
-aplicación está en `/var/www/html/current`. Si tu servidor difiere, ajusta usuario y ruta.
+aplicación está en `/var/www/html`. Si tu servidor difiere, ajusta usuario y ruta.
 
 ## 1. Comprobar requisitos
 
@@ -3580,7 +3580,7 @@ Después del primer backup, comprobar:
 
 ```bash
 ls -l /etc/rclone-backups/rclone.conf
-ls -ld /var/www/html/current/storage/app/backup-tmp /var/www/html/current/storage/app/backup-index
+ls -ld /var/www/html/storage/app/backup-tmp /var/www/html/storage/app/backup-index
 ```
 
 Si el dueño ya no es `apache`, repetir el `chown` del paso 6 y mover `schedule:run` al crontab de
@@ -3597,7 +3597,7 @@ BACKUP_RCLONE_CONFIG=/etc/rclone-backups/rclone.conf
 Instalar el worker nuevo. La ruta de supervisor en AlmaLinux suele ser `/etc/supervisord.d/`:
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 php artisan config:cache
 php artisan migrate --force
 sudo cp laravel-worker-core.ini /etc/supervisord.d/laravel-worker-core.ini
@@ -3625,7 +3625,7 @@ Usar la carpeta más antigua que siga en el FTP. Queda protegida hasta quitarle 
 Tarda varias horas; conviene lanzarlo en una sesión que no se corte y como `apache`:
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan backup:mysql --force=1
 ```
 

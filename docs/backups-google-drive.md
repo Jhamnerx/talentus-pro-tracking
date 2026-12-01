@@ -2,21 +2,21 @@
 
 Pasos manuales, una sola vez, en el servidor de producción. Los comandos se ejecutan como `root` o
 con `sudo`, salvo donde se indica. Los workers de `laravel-worker-*.ini` corren como `apache` y la
-aplicación está en `/var/www/html/current`. Si tu servidor difiere, ajusta usuario y ruta.
+aplicación está en `/var/www/html`. Si tu servidor difiere, ajusta usuario y ruta.
 
 ## Despliegue obligatorio (aunque no uses Drive)
 
 Esta versión cambia cómo se hacen los backups para todos los destinos, no solo para Drive. Ejecutar
 en este orden:
 
-0. **Desplegar el código** de la rama que uses (`nuevo-tema` o `master`) en `/var/www/html/current`
+0. **Desplegar el código** de la rama que uses (`nuevo-tema` o `master`) en `/var/www/html`
    con tu procedimiento habitual, antes de los pasos siguientes. Las migraciones, el worker y las
    cachés de abajo asumen que el código nuevo ya está en el servidor.
 
 1. **Espacio en disco.** Los temporales ahora se escriben a disco, hasta unos cientos de MB a la vez:
 
    ```bash
-   df -h /var/www/html/current/storage
+   df -h /var/www/html/storage
    ```
 
 2. **Elegir el momento.** Desplegar fuera de la ventana del backup o sin ninguno en curso:
@@ -30,7 +30,7 @@ en este orden:
 3. **Migraciones y carpetas** (siempre como `apache`):
 
    ```bash
-   cd /var/www/html/current
+   cd /var/www/html
    sudo -u apache php artisan migrate --force
    sudo -u apache mkdir -p storage/app/backup-tmp storage/app/backup-index
    ```
@@ -50,14 +50,14 @@ en este orden:
 
    ```bash
    sudo cp -a <ruta encontrada> <ruta encontrada>.bak
-   diff <ruta encontrada> /var/www/html/current/laravel-worker-core.ini
+   diff <ruta encontrada> /var/www/html/laravel-worker-core.ini
    ```
 
    Si el `diff` solo muestra lo nuevo, copiar; si muestra ajustes propios del servidor, trasladarlos
    al archivo nuevo antes de copiar. Luego recargar supervisor:
 
    ```bash
-   sudo cp /var/www/html/current/laravel-worker-core.ini <ruta encontrada>
+   sudo cp /var/www/html/laravel-worker-core.ini <ruta encontrada>
    sudo supervisorctl reread
    sudo supervisorctl update
    sudo supervisorctl status | grep backups
@@ -114,19 +114,33 @@ Se instala en `/usr/bin/rclone`. Para actualizarlo más adelante, repetir el `dn
 En https://console.cloud.google.com, con la cuenta de los 2 TB:
 
 1. Crear un proyecto y habilitar **Google Drive API**.
-2. En **Pantalla de consentimiento OAuth**, tipo «Externo». Publicar la aplicación para que quede
-   **«En producción»**. En modo «Pruebas» el token caduca a los 7 días y los backups a Drive fallarían.
-3. En **Credenciales**, crear un ID de cliente OAuth de tipo «Aplicación de escritorio».
-   Guardar el *client ID* y el *client secret*.
+2. En **Google Auth Platform** (antes «Pantalla de consentimiento OAuth»), tipo «Externo». Publicar la
+   aplicación (**Público → Publicar app**) para que quede **«En producción»**. En modo «Pruebas» el token
+   caduca a los 7 días y los backups a Drive fallarían. «Publicar app» sigue desactivado hasta que
+   **Información de la marca** tenga página principal, política de privacidad (se usaron
+   `https://talentustechnology.com`, `/privacidad` y `/terminos`) y el dominio autorizado
+   `talentustechnology.com`.
+3. En **Clientes**, crear un ID de cliente OAuth de tipo «App de escritorio».
+   Pulsar **Descargar JSON** en el diálogo antes de cerrarlo: el *client secret* no se vuelve a mostrar.
 
 Al autorizar, Google mostrará un aviso de aplicación no verificada. Es normal en una aplicación propia:
 continuar desde «Configuración avanzada».
 
 ## 4. Instalar rclone en tu PC
 
-El servidor no tiene navegador, así que la autorización se hace desde tu PC. Descargar rclone para
-Windows de https://rclone.org/downloads/ y descomprimirlo. Conviene que sea una versión igual o cercana
-a la del servidor.
+El servidor no tiene navegador, así que la autorización se hace desde tu PC (cualquiera con navegador
+y la sesión de la cuenta de los 2 TB). Conviene que sea una versión igual o cercana a la del servidor
+(`rclone version` en ambos).
+
+- **Linux:** instalar con el script oficial, que deja la última versión en `/usr/bin/rclone`
+  (el paquete de la distribución suele ser antiguo):
+
+  ```bash
+  sudo -v ; curl https://rclone.org/install.sh | sudo bash
+  rclone version
+  ```
+
+- **Windows:** descargar el `.zip` de https://rclone.org/downloads/ y descomprimirlo.
 
 ## 5. Configurar el remoto
 
@@ -148,8 +162,9 @@ Responder:
 | `Edit advanced config?` | `n` |
 | `Use web browser to automatically authenticate?` | `n` |
 
-rclone mostrará un comando `rclone authorize "drive" "…"`. Copiarlo **tal cual** y ejecutarlo en el PC,
-desde la carpeta donde descomprimiste rclone (en PowerShell, anteponer `.\`: `.\rclone authorize "drive" "…"`). Se abre el navegador: entrar con la cuenta de los 2 TB y
+rclone mostrará un comando `rclone authorize "drive" "…"`. Copiarlo **tal cual** y ejecutarlo en el PC:
+en Linux, en una terminal normal (sin `sudo`); en Windows, desde la carpeta donde descomprimiste rclone
+y anteponiendo `.\` en PowerShell (`.\rclone authorize "drive" "…"`). Se abre el navegador: entrar con la cuenta de los 2 TB y
 aceptar. Copiar el token que aparece en la consola del PC y pegarlo en el servidor.
 
 Terminar con: `Configure this as a Shared Drive?` `n`, `Keep this "gdrive" remote?` `y`, y `q`.
@@ -204,7 +219,7 @@ Después del primer backup, comprobar:
 
 ```bash
 ls -l /etc/rclone-backups/rclone.conf
-ls -ld /var/www/html/current/storage/app/backup-tmp /var/www/html/current/storage/app/backup-index
+ls -ld /var/www/html/storage/app/backup-tmp /var/www/html/storage/app/backup-index
 ```
 
 Si el dueño ya no es `apache`, mover `schedule:run` al usuario `apache` y arreglar el dueño de
@@ -222,7 +237,7 @@ BACKUP_RCLONE_CONFIG=/etc/rclone-backups/rclone.conf
 Recargar la configuración (el worker y las migraciones ya se hicieron en «Despliegue obligatorio»):
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan config:cache
 ```
 
@@ -238,7 +253,7 @@ En `/admin/backups/index`, marcar **Activar copia en Google Drive**, guardar y p
 ## 12. Conservar la copia más antigua del FTP
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan backup:drive-import-ftp backup_2026-10-19-1792368061
 ```
 
@@ -263,7 +278,7 @@ como fallo: no tenían posiciones.
 Primero, el ensayo de retención, que no borra nada (en la carpeta de Drive desechable del paso 11):
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan backup:prune --dry-run
 ```
 
@@ -273,7 +288,7 @@ backup correcto a Drive **aplica la retención automáticamente**.
 Tarda varias horas; conviene lanzarlo en una sesión que no se corte y como `apache`:
 
 ```bash
-cd /var/www/html/current
+cd /var/www/html
 sudo -u apache php artisan backup:mysql --force=1
 ```
 
