@@ -39,11 +39,34 @@ abstract class BaseController extends Controller
      * + `Helper::getJsConfig()` outputs but trimmed to the keys the
      * TalentusPro JS reads from `#tp-*-map-config` JSON blobs.
      */
+    /**
+     * Mapas que puede usar el usuario, como [id => nombre]. Igual que el
+     * legacy (getJsConfig → $user->available_maps): la lista del usuario,
+     * que el accessor ya recorta a los mapas activos en el admin. Si no le
+     * queda ninguno, solo OpenStreetMap, como el respaldo de MapTiles.js.
+     */
+    protected function userAvailableMaps(): array
+    {
+        $maps = getMaps();
+        $out  = [];
+
+        foreach ((array) $this->user->available_maps as $id) {
+            if (isset($maps[$id])) {
+                $out[(int) $id] = $maps[$id];
+            }
+        }
+
+        if (! $out) {
+            $out[2] = $maps[2] ?? 'OpenStreetMap';
+        }
+
+        return $out;
+    }
+
     protected function buildMapConfig(): array
     {
-        $available = function_exists('getAvailableMaps') ? getAvailableMaps() : [];
         $list = [];
-        foreach ($available as $id => $name) {
+        foreach ($this->userAvailableMaps() as $id => $name) {
             $list[] = ['id' => (int) $id, 'name' => (string) $name];
         }
         usort($list, function ($a, $b) {

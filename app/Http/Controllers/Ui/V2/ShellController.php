@@ -190,7 +190,8 @@ class ShellController extends BaseController
         $value = (string) $request->input('value', '');
 
         if ($key === self::PREF_MAP_ID) {
-            if (! ctype_digit($value)) {
+            // Solo un mapa que el usuario tenga asignado (y activo en el admin).
+            if (! ctype_digit($value) || ! isset($this->userAvailableMaps()[(int) $value])) {
                 return response()->json(['ok' => false, 'error' => 'invalid_preference'], 422);
             }
             Cookie::queue($key, $value, 60 * 24 * 365);
