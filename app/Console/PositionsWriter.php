@@ -996,7 +996,14 @@ class PositionsWriter
             $ubigeo = $user->ubigeo_muni;
         }
 
-        $others = $this->parseString($position->other);
+        $others = $this->parseString($position->other) ?: [];
+
+        // Las tramas de respuesta a comando (type=6, result=...) no traen
+        // ignition/motion: se toma el último valor conocido o "false", porque
+        // la columna es NOT NULL y la excepción cortaba el lote de insert:run.
+        $prev = ($this->prevPosition && $this->prevPosition !== $position) ? $this->prevPosition : null;
+        $ignition = $others['ignition'] ?? ($prev ? $prev->getParameter('ignition') : null) ?? 'false';
+        $motion = $others['motion'] ?? ($prev ? $prev->getParameter('motion') : null) ?? 'false';
 
         $device->dataMininter()->create(
             [
@@ -1004,19 +1011,19 @@ class PositionsWriter
                 'alarma' => 0,
                 'altitud' => $position->altitude,
                 'angulo' => $position->course,
-                'distancia' => $others['distance'],
+                'distancia' => $others['distance'] ?? 0,
                 'fechaHora' => $position->time,
                 'timestamp' => strtotime($position->device_time),
                 'horasMotor' => $position->getParameter(Position::VIRTUAL_ENGINE_HOURS_KEY),
                 'idMunicipalidad' => $idMunicipalidad,
-                'ignition' => $others['ignition'],
+                'ignition' => $ignition,
                 'imei' => $device->imei,
                 'latitud' => $position->latitude,
                 'longitud' => $position->longitude,
-                'motion' => $others['motion'],
+                'motion' => $motion,
                 'placa' => $device->plate_number,
-                'totalDistancia' => $others['totaldistance'],
-                'totalHorasMotor' => $others['enginehours'],
+                'totalDistancia' => $others['totaldistance'] ?? 0,
+                'totalHorasMotor' => $others['enginehours'] ?? 0,
                 'ubigeo' => $ubigeo,
                 'valid' => $position->valid,
                 'velocidad' => $position->speed,
