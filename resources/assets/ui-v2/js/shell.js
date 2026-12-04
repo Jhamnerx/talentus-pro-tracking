@@ -194,7 +194,9 @@
     return icons[variant] || icons.info;
   }
   window.tpToast = function (opts) {
-    if (!host) return;
+    // Misma pila que tpModal.toast y las alertas en vivo (ver modal.js toastHost).
+    var h = window.tpModal && window.tpModal.toastHost ? window.tpModal.toastHost() : host;
+    if (!h) return;
     opts = opts || {};
     var el = document.createElement("div");
     el.className = "tp-toast tp-toast--" + (opts.variant || "info");
@@ -224,7 +226,7 @@
       }, 220);
     };
     el.querySelector(".tp-toast__close").addEventListener("click", dismiss);
-    host.appendChild(el);
+    h.appendChild(el);
     if (opts.duration !== 0) setTimeout(dismiss, opts.duration || 4500);
     return dismiss;
   };

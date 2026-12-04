@@ -552,7 +552,19 @@
   }
   function openFocusPopup(ll, html) {
     if (state.focusPopup) state.map.closePopup(state.focusPopup);
-    state.focusPopup = L.popup({ offset: [0, -10], maxWidth: 320, className: "tp-hist-pt-wrap" }).setLatLng(ll).setContent(html).openOn(state.map);
+    state.focusPopup = L.popup({ offset: [0, -10], maxWidth: 320, className: "tp-hist-pt-wrap" }).setLatLng(ll).setContent(html);
+    var pop = state.focusPopup, done = false;
+    // El autoPan del popup NO puede arrancar mientras sigue la animacion del
+    // setView/fitBounds del foco: Leaflet queda a medias (teselas grises y la
+    // ruta SVG recortada). Se abre al terminar el movimiento: llamar ANTES de
+    // mover el mapa (si la vista no cambia, moveend llega en el mismo tick).
+    function open() {
+      if (done) return; done = true;
+      state.map.off("moveend", open);
+      if (state.focusPopup === pop) pop.openOn(state.map);
+    }
+    state.map.on("moveend", open);
+    setTimeout(open, 1000);
   }
   function clearFocus() {
     var hadRange = !!state.focusRange;
@@ -598,13 +610,13 @@
       });
       state.focusLayer = fg; fg.addTo(state.map);
       var sp = state.positions[sIdx];
+      if (sp) openFocusPopup([sp.lat, sp.lng], html);
       if (state.routeGroup && state.routeGroup.getLayers().length) {
         state.map.fitBounds(state.routeGroup.getBounds(), { padding: [60, 60] });
       } else if (sp) {
         // viaje de un solo punto: centrar en el
         state.map.setView([sp.lat, sp.lng], Math.max(state.map.getZoom(), 16));
       }
-      if (sp) openFocusPopup([sp.lat, sp.lng], html);
       moveCursor(sIdx);
       state.playStart = sIdx; state.playEnd = eIdx;
     } else if (it.status === S_STOP) {
@@ -614,8 +626,8 @@
       if (it.lat != null) fg2.addLayer(L.marker([it.lat, it.lng], { icon: badge("tp-hist-badge--stop", String(it.index || "P")) }));
       state.focusLayer = fg2; fg2.addTo(state.map);
       if (it.lat != null) {
-        state.map.setView([it.lat, it.lng], Math.max(state.map.getZoom(), 15));
         openFocusPopup([it.lat, it.lng], html);
+        state.map.setView([it.lat, it.lng], Math.max(state.map.getZoom(), 15));
       }
       if (it.start_idx != null) moveCursor(it.start_idx);
     } else {
@@ -623,8 +635,8 @@
       var idx = it.start_idx != null ? it.start_idx : 0;
       var pp = it.lat != null ? { lat: it.lat, lng: it.lng } : state.positions[idx];
       if (pp) {
-        state.map.setView([pp.lat, pp.lng], Math.max(state.map.getZoom(), 14));
         openFocusPopup([pp.lat, pp.lng], html);
+        state.map.setView([pp.lat, pp.lng], Math.max(state.map.getZoom(), 14));
       }
       moveCursor(idx);
     }

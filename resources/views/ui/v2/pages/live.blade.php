@@ -206,7 +206,15 @@
                         </svg>
                     </span>
                     <input aria-label="{{ trans('ui.search_name_plate_imei') }}" type="text" class="tp-input tp-input--with-icon" id="tp-live-search"
-                        placeholder="{{ trans('ui.search_name_plate_imei') }}" autocomplete="off">
+                        placeholder="{{ trans('ui.search_name_plate_imei') }}" autocomplete="off"
+                        style="padding-right:32px;">
+                    <button type="button" class="tp-input-wrap__clear" id="tp-live-search-clear"
+                        title="{{ trans('global.clear') }}" aria-label="{{ trans('global.clear') }}" hidden>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 6 6 18M6 6l12 12" />
+                        </svg>
+                    </button>
                 </div>
 
                 {{-- Status filter --}}

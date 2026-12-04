@@ -61,6 +61,10 @@
    * con ella. Sin area de mapa, al borde de la ventana como antes.
    */
   function ensureHost() {
+    // Una sola pila con el resto de avisos (tpModal.toast / tpToast): antes
+    // este contenedor y el .tp-toast-host quedaban en la misma esquina y los
+    // avisos se pintaban uno encima del otro.
+    if (window.tpModal && window.tpModal.toastHost) return window.tpModal.toastHost();
     if (host && host.isConnected) return host;
 
     var area = document.querySelector("[data-tp-toast-area]");
@@ -115,13 +119,15 @@
       return;
     }
 
-    while (h.children.length >= MAX_TOASTS) h.removeChild(h.firstChild);
+    var propios = Array.prototype.filter.call(h.children, function (c) { return c.dataset.tpnKey != null && !c.dataset.tpnGoing; });
+    while (propios.length >= MAX_TOASTS) h.removeChild(propios.shift());
 
     var el = document.createElement("div");
     el.dataset.tpnKey = key;
     el.dataset.tpnCount = "1";
     el.style.cssText =
       "pointer-events:auto;display:flex;gap:10px;align-items:flex-start;cursor:pointer;" +
+      "width:340px;max-width:100%;box-sizing:border-box;" +
       "background:var(--surface-raised,#fff);color:var(--fg-primary,#0f172a);" +
       "border:1px solid var(--border-default,#e2e8f0);border-left:4px solid " + accent + ";" +
       "border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.18);" +
