@@ -93,9 +93,19 @@ class GeoLocation
 
     protected function locateGeofence(User $user, $lat, $lon)
     {
+        // Con geocercas solapadas se muestra la de MENOR area, la misma regla
+        // que el limite de velocidad (Geofence::pickBySpeedLimitPriority).
+        // Antes era first() sin orden y salia cualquiera, casi siempre la
+        // grande, mientras el velocimetro ya mostraba el limite de la pequeña.
         $geofence = Geofence::userOwned($user)
             ->containPoint($lat, $lon)
-            ->first(['name']);
+            ->get(['id', 'name', 'type', 'coordinates', 'radius', 'center'])
+            ->sortBy(function (Geofence $geofence) {
+                $area = $geofence->approxAreaSqMeters();
+
+                return is_null($area) ? PHP_FLOAT_MAX : $area;
+            })
+            ->first();
 
         if ($geofence) {
             return $geofence->name;

@@ -1733,8 +1733,12 @@ select.tp-input:disabled {
    ============================================================ */
 /* Pestañas del modal de cuenta: las comunes .tp-tabs__nav/.tp-tabs__tab
    (subrayado, modal.css; QA V5). Antes eran píldoras. */
-.tp-acc__tabs {
+/* Varias filas, como el legacy: todas las pestañas a la vista. Va con doble
+   clase porque modal.css carga después y su .tp-tabs__nav (nowrap + scroll
+   oculto) dejaba las últimas pestañas escondidas a la derecha. */
+.tp-tabs__nav.tp-acc__tabs {
   flex-wrap: wrap;
+  overflow: visible;
   margin-bottom: 16px;
 }
 .tp-acc__panel {

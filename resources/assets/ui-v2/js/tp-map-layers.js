@@ -292,7 +292,8 @@
       }
 
       if (limite == null) limite = g.speed_limit;
-      if (limite == null) return;
+      // 0 o vacio = sin limite, como el empty() de Geofence::speedLimitFor.
+      if (!(+limite > 0)) return;
 
       var area = areaAprox(g);
       if (!mejor || area < mejor.area) {

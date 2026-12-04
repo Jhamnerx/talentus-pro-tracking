@@ -992,6 +992,9 @@
           S.byId[g.id] = g;
         });
         S.loaded = true;
+        // live.js pinta velocimetro y color de marcadores con limitFor(); si
+        // las geocercas llegan despues que los vehiculos, hay que repintar.
+        document.dispatchEvent(new CustomEvent("tp:zones-loaded"));
         fillGroupSelect();
         fillCategorySelect();
         renderList();
@@ -1396,7 +1399,10 @@
       }
 
       if (limite == null) limite = g.speed_limit;
-      if (limite == null) return;
+      // 0 o vacio = sin limite, como el empty() de Geofence::speedLimitFor.
+      // Antes un 0 contaba como candidata: si era la mas pequeña ganaba y,
+      // al ser falsy, el panel se quedaba sin limite aunque hubiera otra.
+      if (!(+limite > 0)) return;
 
       var area = areaAprox(g);
       if (!mejor || area < mejor.area) {

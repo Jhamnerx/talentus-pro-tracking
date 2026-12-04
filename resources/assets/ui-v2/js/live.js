@@ -614,8 +614,10 @@
         m.on("click", function () {
           openDevicePopup(d.id);
           // Legacy (onLayerClick): ademas del popup, el bottombar pasa a este
-          // equipo aunque no se seleccione.
-          if (state.selectedId == null) loadBottomWidgets(d.id);
+          // equipo aunque no se seleccione. Solo si ya estaba abierto: el
+          // clic en el marcador no lo abre (en movil tapaba el popup); se
+          // abre al elegir «Ver detalles».
+          if (state.selectedId == null && root.hasAttribute("data-bottombar-open")) loadBottomWidgets(d.id);
         });
         cont.addLayer(m);
         state.markers[d.id] = m;
@@ -4960,6 +4962,19 @@
     },
     selectDevice: selectDevice,
   };
+
+  // Las geocercas cargan aparte (live-zones.js). Si llegan despues que los
+  // vehiculos, el velocimetro y el color de los marcadores se habian pintado
+  // sin limite: repintarlos con limitFor() ya resuelto.
+  document.addEventListener("tp:zones-loaded", function () {
+    Object.keys(state.markers).forEach(function (id) {
+      var d = state.index[id];
+      if (d) state.markers[id].setIcon(deviceIcon(d));
+    });
+    if (state.selectedId != null && state.index[state.selectedId]) {
+      renderDashboard(state.index[state.selectedId]);
+    }
+  });
 
   // Copiar coordenadas de la ficha (boton data-tp-copy).
   document.addEventListener("click", function (e) {

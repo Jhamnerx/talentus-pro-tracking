@@ -133,7 +133,9 @@ a,
   body:has(.tp-live[data-drawer-open="true"]) .tpai-fab,
   body:has(.tp-tray:not([hidden])) .tpai-fab,
   body:has(.tp-live__map-controls[data-toggles-open="true"]) .tpai-fab,
-  body:has(.tp-history__bottom:not([hidden])) .tpai-fab {
+  body:has(.tp-history__bottom:not([hidden])) .tpai-fab,
+  /* Barra de widgets desplegada: quedaba encima de su botón Ocultar */
+  body:has(.tp-live[data-bottombar-open]:not([data-bottombar-collapsed])) .tpai-fab {
     display: none;
   }
   /* En el mapa sube por encima del tirador de la barra de widgets */
