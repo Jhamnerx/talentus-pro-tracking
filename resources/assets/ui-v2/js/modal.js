@@ -32,6 +32,40 @@
     return abiertos.length ? abiertos[abiertos.length - 1] : null;
   }
 
+  /**
+   * UNA sola pila para todos los avisos (tpModal.toast, tpToast del shell y
+   * las alertas en vivo de tp-notify). Antes cada uno tenia su contenedor en
+   * la misma esquina y se pintaban uno encima del otro.
+   *  - Con un <dialog> abierto: el .tp-toast-host colgado del dialogo (top layer).
+   *  - Si la pagina marca su area de mapa (data-tp-toast-area): un contenedor
+   *    dentro de ella, que se corre con la ficha del vehiculo.
+   *  - Si no: el .tp-toast-host fijo del layout.
+   */
+  function areaToastHost() {
+    var area = document.querySelector("[data-tp-toast-area]");
+    if (!area) return null;
+    var h = document.getElementById("tp-notify-host");
+    if (h && h.parentNode === area) return h;
+    if (h) h.remove();
+    h = document.createElement("div");
+    h.id = "tp-notify-host";
+    h.setAttribute("aria-live", "polite");
+    h.style.cssText =
+      "position:absolute;top:12px;right:12px;z-index:6000;display:flex;" +
+      "flex-direction:column;align-items:flex-end;gap:10px;width:340px;" +
+      "max-width:calc(100% - 24px);pointer-events:none;";
+    area.appendChild(h);
+    return h;
+  }
+
+  function toastHost() {
+    if (!topDialog()) {
+      var a = areaToastHost();
+      if (a) return a;
+    }
+    return ensureToastHost();
+  }
+
   function ensureToastHost() {
     var host = document.querySelector(".tp-toast-host");
     if (!host) {
@@ -309,7 +343,7 @@
 
   function toast(message, type) {
     type = type || "info";
-    var host = ensureToastHost();
+    var host = toastHost();
     var t = document.createElement("div");
     t.className = "tp-toast tp-toast--" + type;
     t.textContent = String(message == null ? "" : message);
@@ -717,6 +751,7 @@
     confirm: confirm,
     alert: alertBox,
     toast: toast,
+    toastHost: toastHost,
     setBusy: setBusy,
     showFieldErrors: showFieldErrors,
     fetchJSON: fetchJSON,

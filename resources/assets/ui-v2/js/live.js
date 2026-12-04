@@ -4213,6 +4213,51 @@
         focusInitialDevice();
       });
   }
+  // Busqueda: pide al servidor SOLO los equipos que coinciden y los mezcla en
+  // la flota cargada. El sondeo de cambios no trae a los que no transmiten
+  // (de baja, vencidos), asi que su tarjeta se quedaba con «Mejorar» aunque
+  // ya los hubieran renovado. El legacy vuelve a consultar en cada busqueda.
+  var searchFlight = null;
+  function refreshSearched(q) {
+    q = (q || "").trim();
+    if (!q || !CFG.devicesUrl || inFlight) return;
+    if (searchFlight) searchFlight.abort();
+    var ctrl = new AbortController();
+    searchFlight = ctrl;
+    var sep = CFG.devicesUrl.indexOf("?") === -1 ? "?" : "&";
+    fetch(CFG.devicesUrl + sep + "page=1&limit=500&search_phrase=" + encodeURIComponent(q), {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      signal: ctrl.signal,
+    })
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (j) {
+        var rows = (j && j.data) || [];
+        if (!rows.length) return;
+        var ahora = Date.now();
+        rows.forEach(function (d) {
+          d._recibido = ahora;
+          var prev = state.index[d.id];
+          if (prev) {
+            for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) prev[k] = d[k];
+          } else {
+            state.index[d.id] = d;
+            state.devices.push(d);
+          }
+        });
+        recompute();
+        renderList();
+        renderMarkers();
+        refreshOpenPopup();
+        if (state.selectedId && state.index[state.selectedId]) fillDrawer(state.index[state.selectedId]);
+      })
+      .catch(function () {})
+      .then(function () {
+        if (searchFlight === ctrl) searchFlight = null;
+      });
+  }
   // Carga inicial de geocercas/POIs/rutas activas UNA sola vez, cuando el mapa
   // ya está estable (evita el glitch de vectores añadidos durante el fitBounds).
   var overlaysSeeded = false;
@@ -4302,16 +4347,45 @@
         renderMarkers();
       });
     var search = document.getElementById("tp-live-search");
-    var st;
-    if (search)
+    var searchClear = document.getElementById("tp-live-search-clear");
+    var st, srvT;
+    function applySearch() {
+      state.searchQuery = search.value || "";
+      if (searchClear) searchClear.hidden = !search.value;
+      recompute();
+      renderList();
+      renderMarkers();
+    }
+    if (search) {
       search.addEventListener("input", function () {
         clearTimeout(st);
-        st = setTimeout(function () {
-          state.searchQuery = search.value || "";
-          recompute();
-          renderList();
-          renderMarkers();
-        }, 120);
+        clearTimeout(srvT);
+        // Al instante: filtro en memoria. Al dejar de escribir: el servidor
+        // devuelve los que coinciden y se refrescan sus tarjetas (vencido,
+        // «Mejorar», desactivado), como el sidebar legacy.
+        st = setTimeout(applySearch, 120);
+        srvT = setTimeout(function () {
+          refreshSearched(search.value);
+        }, 600);
+      });
+      search.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        clearTimeout(st);
+        clearTimeout(srvT);
+        applySearch();
+        // Enter vuelve a consultar siempre; vacío = toda la flota.
+        if ((search.value || "").trim()) refreshSearched(search.value);
+        else fetchDevices(true);
+      });
+    }
+    if (searchClear && search)
+      searchClear.addEventListener("click", function () {
+        clearTimeout(st);
+        clearTimeout(srvT);
+        search.value = "";
+        applySearch();
+        search.focus();
       });
     var gt = document.getElementById("tp-live-group-toggle");
     if (gt) {

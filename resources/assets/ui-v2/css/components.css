@@ -708,6 +708,31 @@ select.tp-input:disabled {
   display: flex;
   align-items: center;
 }
+/* Boton limpiar (×) al final del input */
+.tp-input-wrap__clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-tertiary);
+  cursor: pointer;
+}
+.tp-input-wrap__clear[hidden] {
+  display: none;
+}
+.tp-input-wrap__clear:hover {
+  background: var(--surface-sunken, rgba(15, 23, 42, 0.06));
+  color: var(--fg-primary);
+}
 .tp-input-wrap__suffix {
   position: absolute;
   right: 8px;

@@ -106,6 +106,13 @@ class DevicesController extends BaseController
         $devices = $this->user
             ->devices()
             ->filter($request->all())
+            // Buscador de la lista: el cliente filtra en memoria, pero al
+            // buscar pide al servidor solo los que coinciden para refrescar
+            // sus tarjetas (vencido/«Mejorar», desactivado...), como el
+            // sidebar legacy que vuelve a consultar en cada busqueda.
+            ->when(trim((string) $request->get('search_phrase')) !== '', function ($q) use ($request) {
+                $q->search(trim((string) $request->get('search_phrase')));
+            })
             ->clearOrdersBy()
             ->paginate($perPage, ['*'], 'page', $page);
 
